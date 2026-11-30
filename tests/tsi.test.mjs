@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { processWithdrawal } from "../scripts/tsi-withdrawal.mjs";
-import { recordConsent } from "../src/privacy/consent";
+import { captureNoticeScope, recordConsent } from "../src/privacy/consent";
 import { withdrawalTask, importTsiReceipt } from "../src/privacy/tsi";
 import { parsePrivacyWorkspace } from "../src/privacy/model";
 
@@ -11,7 +11,7 @@ function decisions() {
   const purpose = { id: "local", serviceId: "email", serviceName: "Email", purpose: "News", ground: "consent",
     groundReference: "", categories: [], ownerRole: "", systems: ["TSI"], processors: [], destinations: [], retention: "" };
   const time = "2026-10-01T12:00:00Z";
-  const notice = { id: "notice", purposeId: "local", version: "1", language: "English", wording: "Receive news.", operator: "Support", at: time };
+  const notice = { issuedScope: captureNoticeScope(purpose), id: "notice", purposeId: "local", version: "1", language: "English", wording: "Receive news.", operator: "Support", at: time };
   let workspace = { format: "dpdp-privacy-workspace", version: 1, inventory: [purpose], consent: { notices: [notice], events: [], deliveries: [] } };
   for (const action of ["grant","withdraw"]) workspace = recordConsent(workspace, { format: "dpdp-consent-request", id: action, noticeId: "notice",
     subjectRef: "synthetic7", at: time, action }, "Support", "verification record", time);

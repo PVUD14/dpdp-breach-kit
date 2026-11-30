@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseConsentRequest, parsePublicNotice, publicPurposeNotice, recordConsent, emptyConsent, type PurposeNotice } from "../src/privacy/consent";
+import { captureNoticeScope, parseConsentRequest, parsePublicNotice, publicPurposeNotice, recordConsent, emptyConsent, type PurposeNotice } from "../src/privacy/consent";
 import { emptyPrivacyWorkspace, type ProcessingPurpose, type PrivacyWorkspace } from "../src/privacy/model";
 import { validReply, type RightsReply } from "../src/privacy/rights";
 const at = "2026-11-30T12:00:00Z";
 const p: ProcessingPurpose = { id: "p", serviceId: "s", serviceName: "Service", purpose: "Updates", ground: "consent",
   systems: ["System A"], processors: [], destinations: [], categories: [], ownerRole: "Office", groundReference: "", retention: "" };
-const n: PurposeNotice = { id: "n", purposeId: "p", language: "English", wording: "You can choose updates or withdraw.", operator: "Case reviewer", version: "v1", at };
+const n: PurposeNotice = { id: "n", issuedScope: captureNoticeScope(p), purposeId: "p", language: "English", wording: "You can choose updates or withdraw.", operator: "Case reviewer", version: "v1", at };
 describe("portable individual channels", () => {
   it("round trips a minimal public notice and allows withdrawal of an old grant", () => {
     const published = parsePublicNotice(JSON.stringify(publicPurposeNotice(n,p)));

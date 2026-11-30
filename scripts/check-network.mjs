@@ -452,6 +452,16 @@ async function main() {
       form.requestSubmit();
     })()`);
     check("published purpose notice can be previewed by an individual", await evaluate(`[...document.querySelectorAll("#privacy-operations pre")].some(el => el.textContent === "Fictional purpose notice")`));
+    await clickButton("Processing inventory");
+    await evaluate(`(() => {
+      const f = document.querySelector("#privacy-operations section form"), select = f.querySelector("select");
+      select.selectedIndex = 1; select.dispatchEvent(new Event("change"));
+      [...f.querySelectorAll("label")].find(l => l.textContent.startsWith("Purpose of processing")).control.value = "Advertising";
+      f.requestSubmit();
+    })()`);
+    check("issued consent purpose cannot be reassigned to another purpose", await evaluate(
+      `document.querySelector("#privacy-operations [role=status]").textContent.includes("Add a purpose")`));
+    await clickButton("Purpose notices and consent");
     await clickButton("Rights and grievances");
     await evaluate(`(() => {
       const form = document.querySelector("#privacy-operations section form");

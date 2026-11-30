@@ -1,7 +1,17 @@
 import { isText, objectWithKeys, type PrivacyWorkspace, type ProcessingPurpose } from "./model";
 import { parseIsoWithOffset } from "../core/time";
 
+export interface NoticeScope { serviceId: string; serviceName: string; purpose: string; categories: string[] }
+export function captureNoticeScope(p: ProcessingPurpose): NoticeScope {
+  return { serviceId: p.serviceId, serviceName: p.serviceName, purpose: p.purpose, categories: [...p.categories] };
+}
+export function scopeMatches(scope: NoticeScope, p: ProcessingPurpose): boolean {
+  return scope.serviceId === p.serviceId && scope.serviceName === p.serviceName && scope.purpose === p.purpose &&
+    scope.categories.length === p.categories.length && scope.categories.every(c => p.categories.includes(c));
+}
+
 export interface PurposeNotice {
+  issuedScope?: NoticeScope;
   id: string; purposeId: string; version: string; language: string; wording: string; operator: string; at: string;
 }
 export interface ConsentRequest {
@@ -36,10 +46,16 @@ export function validateConsent(raw: unknown, inventory: ProcessingPurpose[]): s
     !Array.isArray(raw["notices"]) || !Array.isArray(raw["events"]) || !Array.isArray(raw["deliveries"])) return "Invalid consent workspace.";
   const notices = new Map<string, PurposeNotice>(), versionKeys = new Set<string>();
   for (const n of raw["notices"]) {
-    if (!objectWithKeys(n, ["id", "purposeId", "version", "language", "wording", "operator", "at"]) ||
+    if (!objectWithKeys(n, ["id", "purposeId", "version", "language", "wording", "operator", "at", "issuedScope"]) ||
       !["id","purposeId","version","language","wording","operator"].every(k => isText(n[k])) || !validTime(n["at"])) return "Check the notice version, wording, language, date and role.";
     const notice = n as unknown as PurposeNotice, key = JSON.stringify([notice.purposeId, notice.language, notice.version]);
     if (!inventory.some(p => p.id === notice.purposeId) || notices.has(notice.id) || versionKeys.has(key)) return "Notice versions need a known purpose and unique language/version combination.";
+    if (notice.issuedScope !== undefined) {
+      const scope = notice.issuedScope;
+      if (!objectWithKeys(scope, ["serviceId","serviceName","purpose","categories"]) ||
+        ![scope.serviceId, scope.serviceName, scope.purpose].every(v => isText(v)) ||
+        !Array.isArray(scope.categories) || !scope.categories.every(c => isText(c)) || new Set(scope.categories).size !== scope.categories.length) return "Invalid issued notice scope.";
+    }
     notices.set(notice.id, notice); versionKeys.add(key);
   }
   const events = new Map<string, ConsentEvent>(), latest = new Map<string, ConsentEvent>();
@@ -68,6 +84,9 @@ export function recordConsent(workspace: PrivacyWorkspace, request: ConsentReque
   const records = workspace.consent ?? emptyConsent();
   const notice = records.notices.find(n => n.id === request.noticeId), purpose = workspace.inventory.find(p => p.id === notice?.purposeId);
   if (!purpose || (request.action === "grant" && purpose.ground !== "consent")) throw new Error("New grants require a purpose currently processed on consent.");
+  if (request.action === "grant" && (!notice?.issuedScope || !scopeMatches(notice.issuedScope, purpose))) {
+    throw new Error("Issue a notice for the confirmed processing scope before accepting a new grant.");
+  }
   if (records.events.some(e => e.id === request.id)) throw new Error("This request reference was already recorded.");
   const purposeNotices = new Set(records.notices.filter(n => n.purposeId === purpose.id).map(n => n.id));
   const activeDestinations = new Set<string>();
@@ -89,8 +108,8 @@ export interface PublicPurposeNotice {
 }
 export function publicPurposeNotice(notice: PurposeNotice, scope: ProcessingPurpose): PublicPurposeNotice {
   if (scope.id !== notice.purposeId) throw new Error("The purpose does not match the notice.");
-  return { format: "dpdp-public-purpose-notice/1", noticeId: notice.id, purposeId: scope.id, service: scope.serviceName,
-    purpose: scope.purpose, version: notice.version, language: notice.language, wording: notice.wording, issuedAt: notice.at };
+  return { format: "dpdp-public-purpose-notice/1", noticeId: notice.id, purposeId: scope.id, service: notice.issuedScope?.serviceName ?? "Historical service unverified",
+    purpose: notice.issuedScope?.purpose ?? "Historical purpose unverified", version: notice.version, language: notice.language, wording: notice.wording, issuedAt: notice.at };
 }
 export function parsePublicNotice(text: string): PublicPurposeNotice {
   if (new TextEncoder().encode(text).length > 64_000) throw new Error("The notice file exceeds 64 KB.");

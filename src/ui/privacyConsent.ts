@@ -1,13 +1,13 @@
 import { withdrawalTask, importTsiReceipt } from "../privacy/tsi";
-import { publicPurposeNotice, parsePublicNotice, type PublicPurposeNotice, emptyConsent, parseConsentRequest, recordConsent, type ConsentRequest, type PurposeNotice } from "../privacy/consent";
+import { captureNoticeScope, publicPurposeNotice, parsePublicNotice, type PublicPurposeNotice, emptyConsent, parseConsentRequest, recordConsent, type ConsentRequest, type PurposeNotice } from "../privacy/consent";
 import { node, field, selectField, action, type PrivacyUI } from "./privacyWorkspace";
 
 export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name: string, text: string, mime: string) => void) {
   const workspace = api.read(), records = workspace.consent ?? emptyConsent();
   host.append(node("h2", "Purpose notices and consent"));
   const allowed = workspace.inventory.filter(p => p.ground === "consent");
-  const purposeName = (id: string) => workspace.inventory.find(p => p.id === id)?.purpose ?? id;
-  const caption = (n: PurposeNotice) => [purposeName(n.purposeId), n.version, n.language].join(" · ");
+  const purposeName = (n: PurposeNotice) => n.issuedScope?.purpose ?? "Historical purpose unverified (" + n.purposeId + ")";
+  const caption = (n: PurposeNotice) => [purposeName(n), n.version, n.language].join(" · ");
   const noticeChoices: [string, string][] = records.notices.map(n => [n.id, caption(n)]);
   const checkedWrite = (next: typeof records, message: string) => { if (api.write({ ...api.read(), consent: next })) api.say(message); };
   const form = (heading: string) => { const f = node("form"); f.append(node("h3", heading)); host.append(f); return f; };
@@ -23,7 +23,8 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
     const wording = field(f, "Exact notice wording including data, purpose, withdrawal, rights and grievance routes", true);
     for (const el of [version, language, role, wording]) el.required = true;
     submit(f, "Issue notice version", () => {
-      const notice = { id: crypto.randomUUID(), purposeId: p.value, version: version.value.trim(), language: language.value.trim(),
+      const scope = allowed.find(row => row.id === p.value)!;
+      const notice = { id: crypto.randomUUID(), issuedScope: captureNoticeScope(scope), purposeId: p.value, version: version.value.trim(), language: language.value.trim(),
         wording: wording.value, operator: role.value.trim(), at: new Date().toISOString() };
       checkedWrite({ ...records, notices: [...records.notices, notice] }, "Notice version recorded. Download the exact notice for publication.");
     });
@@ -45,6 +46,7 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
     subject.required = true;
     const choice = selectField(request, "Request action", [["grant", "Give consent to this purpose"], ["withdraw", "Withdraw consent for this purpose"]]);
     submit(request, "Download individual request", () => {
+      if (choice.value === "grant" && !selectedNotice().issuedScope) throw new Error("Choose a newly issued notice with a confirmed processing scope.");
       const payload = parseConsentRequest(JSON.stringify({ format: "dpdp-consent-request", id: crypto.randomUUID(),
         subjectRef: subject.value.trim(), noticeId: selected.value, action: choice.value, at: new Date().toISOString() }));
       requestFile(payload); api.say("Request downloaded. Submit it through your organisation’s verified intake channel.");
@@ -125,7 +127,7 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
     });
     detail.append(node("p", statuses.join("\n") || "Downstream destinations were not recorded for this event."));
     detail.append(action("Export individual receipt", () => download("consent-receipt.json", JSON.stringify({
-      requestId: e.id, subjectRef: e.subjectRef, purpose: purposeName(n.purposeId), noticeId: n.id, version: n.version,
+      requestId: e.id, subjectRef: e.subjectRef, purpose: purposeName(n), noticeId: n.id, version: n.version,
       language: n.language, wording: n.wording, action: e.action, occurredAt: e.at, recordedAt: e.recordedAt,
     }, null, 2), "application/json")));
     if (e.destinations.length) {

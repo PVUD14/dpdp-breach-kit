@@ -1,3 +1,4 @@
+import { captureNoticeScope, scopeMatches } from "../privacy/consent";
 import type { Incident } from "../core/types";
 import { accountabilityView } from "./accountability";
 import type { FollowUp } from "../privacy/accountability";
@@ -95,6 +96,10 @@ function inventoryModule(section: HTMLElement, api: PrivacyUI, bridge: IncidentB
       categories: list(categories.value), systems: list(systems.value), processors: list(processors.value),
       destinations: list(destinations.value), retention: retention.value.trim() };
     const current = api.read(), exists = current.inventory.some(p => p.id === row.id);
+    const prior = current.inventory.find(p => p.id === row.id);
+    if (prior && current.consent?.notices.some(n => n.purposeId === prior.id) && !scopeMatches(captureNoticeScope(prior), row)) {
+      api.say("An issued notice uses this purpose. Choose Add a purpose for a change of service, processing purpose or data categories."); return;
+    }
     const inventory = exists ? current.inventory.map(p => p.id === row.id ? row : p) : [...current.inventory, row];
     if (api.write({ ...current, inventory })) api.say("Purpose saved. Select it to review or prefill an incident.");
   });
