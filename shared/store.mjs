@@ -91,6 +91,8 @@ export function openStore(path, key, retentionDays) {
         const before = old ? unpack(old) : null;
         if (before && operation === "save" && (before.format === "dpdp-privacy-workspace") !== (body.format === "dpdp-privacy-workspace"))
           throw new RequestError(409,"A revision must retain its record type.");
+        if (before && operation === "save" && before.incidentId !== undefined && before.incidentId !== body.incidentId)
+          throw new RequestError(409,"Incident reference differs. Select the correct backup or create a separate shared record.");
         const revision = expected + 1;
         const row = {tenant,id,revision,expires:old?.expires ?? new Date(Date.now()+retentionDays*86400000).toISOString(),held:old?.held ?? 0};
         if (operation === "save" && old?.held) throw new RequestError(409,"Record is under hold.");

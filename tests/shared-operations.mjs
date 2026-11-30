@@ -66,6 +66,12 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   assert.equal((await send("other","GET",path)).status,404);
   assert.deepEqual((await send("other","GET","/api/records")).body.records,[]);
   assert.deepEqual((await send("other","GET","/api/history")).body,[]);
+  const incidentPath = "/api/records/" + randomUUID();
+  const incident = JSON.parse(await readFile("docs/tabletop/examples/scenario-2-storage-bucket.json","utf8"));
+  assert.equal((await send("other","PUT",incidentPath,incident,0)).status,200);
+  assert.equal((await send("other","PUT",incidentPath,{...incident,incidentId:"Different incident"},1)).status,409);
+  assert.equal((await send("other","PUT",incidentPath,data,1)).status,409);
+  assert.equal((await send("other","GET",incidentPath)).body.revision,1);
   const results = await Promise.all([send("editor","PUT",path,data,1),send("editor","PUT",path,data,1)]);
   assert.deepEqual(results.map(r => r.status).sort(),[200,409]);
   assert.equal((await send("editor","POST",path+"/hold",{evidence:"case"},2)).status,403);

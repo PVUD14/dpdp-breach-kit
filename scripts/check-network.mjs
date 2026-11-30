@@ -13,6 +13,7 @@
  *
  * Usage: npm run check:network   (builds dist/app first)
  */
+import { checkSharedCheckout } from "./check-shared-checkout.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -633,6 +634,7 @@ async function main() {
     const exceptions = logs.filter((e) => e.method === "Runtime.exceptionThrown");
     check("no page exceptions", exceptions.length === 0, exceptions.map((e) => e.params.exceptionDetails.text).join(" | "));
 
+    await checkSharedCheckout(send,check);
     console.log("Requests made by the page:");
     for (const u of requests) console.log(`  ${u.length > 100 ? `${u.slice(0, 100)}…` : u}`);
     console.log("");
