@@ -1,3 +1,4 @@
+import type { DeliveryGroup } from "./delivery";
 import type { Incident } from "./types";
 import type { AwarenessBasis } from "./deadline";
 import { evaluateBreachChecklist } from "./checklist";
@@ -12,6 +13,10 @@ export interface ResponseAction {
   updatedAt: string;
 }
 export interface ResponseState {
+  deliveryGroups?: DeliveryGroup[];
+  initialBoardReference?: string;
+  detailedBoardReference?: string;
+  extensionDecisionReference?: string;
   basis: AwarenessBasis | "";
   basisReason: string;
   containment: "unknown" | "active" | "contained";
