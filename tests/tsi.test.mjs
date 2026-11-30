@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { processWithdrawal } from "../scripts/tsi-withdrawal.mjs";
 import { recordConsent } from "../src/privacy/consent";
 import { withdrawalTask, importTsiReceipt } from "../src/privacy/tsi";
 import { parsePrivacyWorkspace } from "../src/privacy/model";
 
-const id = "12345678-1234-4000-a000-123456789abc";
+const id = randomUUID();
 function decisions() {
   const purpose = { id: "local", serviceId: "email", serviceName: "Email", purpose: "News", ground: "consent",
     groundReference: "", categories: [], ownerRole: "", systems: ["TSI"], processors: [], destinations: [], retention: "" };
