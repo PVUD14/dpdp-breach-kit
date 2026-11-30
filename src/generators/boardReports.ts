@@ -68,6 +68,9 @@ function intimationReportFields(incident: Incident): Field[] {
     label: "Affected Data Principals identified",
     value: ap.identified === null ? null : [String(ap.identified)],
   };
+  if (notices.length === 0 && incident.response?.deliveryGroups?.length) {
+    return [identified];
+  }
   if (notices.length === 0) {
     return [{ field: "noticesSent[kind=dp_intimation]", label: "Intimations given", value: null }, identified];
   }
