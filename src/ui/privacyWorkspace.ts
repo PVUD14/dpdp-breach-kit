@@ -1,4 +1,5 @@
 import type { Incident } from "../core/types";
+import { obligationModule } from "./privacyObligations";
 import { safeguardsModule } from "./privacySafeguards";
 import { retentionModule } from "./privacyRetention";
 import { rightsModule } from "./privacyRights";
@@ -112,6 +113,7 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
   const modules: [string, (host: HTMLElement) => void][] = [
     ["Processing inventory", host => inventoryModule(host, api, bridge)],
     ["Safeguards and processors", host => safeguardsModule(host, api, bridge.incident)],
+    ["Conditional obligations", host => obligationModule(host, api)],
     ["Retention and erasure", host => retentionModule(host, api)],
     ["Rights and grievances", host => rightsModule(host, api, bridge.download)],
     ["Purpose notices and consent", host => consentModule(host, api, bridge.download)],

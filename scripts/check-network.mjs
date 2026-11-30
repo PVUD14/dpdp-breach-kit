@@ -486,6 +486,20 @@ async function main() {
       form.requestSubmit();
     })()`);
     check("safeguard shows scope and review status", await evaluate(`document.querySelector("#privacy-operations section details summary").textContent.includes("Restore drill")`));
+    await clickButton("Conditional obligations");
+    await evaluate(`(() => {
+      const form = document.querySelector("#privacy-operations form");
+      const control = name => [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(name)).control;
+      control("Review topic").value = "significant";
+      control("Review topic").dispatchEvent(new Event("change"));
+      control("Responsible role").value = "Privacy reviewer";
+      control("Next action").value = "Verify designation";
+      control("Assessment date").value = "2026-11-30";
+      control("Next review date").value = "2026-12-10";
+      form.requestSubmit();
+    })()`);
+    check("conditional review stays undetermined until the reviewer supplies a decision and evidence", await evaluate(
+      `[...document.querySelectorAll("#privacy-operations details summary")].some(s => s.textContent.includes("Significant Data Fiduciary · Organisation · Needs assessment"))`));
     await clickButton("Export privacy workspace");
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);
