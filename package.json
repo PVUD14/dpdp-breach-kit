@@ -1,6 +1,6 @@
 {
   "name": "dpdp-breach-kit",
-  "version": "0.2.0",
+  "version": "2.0.0-preview.1",
   "private": true,
   "description": "Draft aid for personal data breach intimation under Rule 7 of the DPDP Rules, 2025. Not legal advice. See docs/requirements.md.",
   "license": "Apache-2.0",
@@ -16,7 +16,11 @@
     "dev": "vite --mode app",
     "preview": "vite preview --mode app",
     "check:network": "vite build --mode app && node scripts/check-network.mjs",
-    "verify:sources": "node scripts/verify-sources.mjs"
+    "perf:api": "node --experimental-sqlite scripts/load-shared.mjs",
+    "perf:browser": "node scripts/check-network.mjs --measure-load",
+    "verify:sources": "node scripts/verify-sources.mjs",
+    "shared": "node --experimental-sqlite shared/server.mjs",
+    "test:shared": "node --experimental-sqlite --test tests/shared-operations.mjs"
   },
   "engines": {
     "node": ">=22.12"

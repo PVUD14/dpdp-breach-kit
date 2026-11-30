@@ -263,7 +263,7 @@ describe("panels", () => {
 
   it("commencement headline names the computed date and AMB-14", () => {
     expect(commencementHeadline("2026-10-22T12:00:00+05:30")).toEqual({
-      text: "Rule 7 starts on 13 May 2027 by our calculation — the Rules don't give an exact date.",
+      text: "MeitY’s published Rule 7 schedule: 13 May 2027.",
       reached: false,
     });
     expect(commencementHeadline("2027-05-13T00:00:00+05:30").reached).toBe(true);
@@ -272,7 +272,8 @@ describe("panels", () => {
   it("commencement panel states the computed date and AMB-14", () => {
     const p = commencementPanel("2026-10-22T12:00:00+05:30");
     expect(p.summary).toContain("13 May 2027");
-    expect(p.lines[0]).toEqual({ label: "Today", value: "Rule 7 is not in force yet (on our calculation)" });
+    expect(p.lines[0]).toEqual({ label: "Today", value: "The published commencement date is ahead." });
+    expect(p.lines.some(line => line.value.includes("Press Information Bureau release 2336151"))).toBe(true);
     expect(p.notes[0]).toMatch(/^AMB-14:/);
   });
 });
@@ -357,4 +358,19 @@ describe("draft tabs", () => {
     expect(tabs[2]!.text).toBe(generateBoardReports(incident).detailed.text);
     expect(tabs.every((t) => t.ambiguities.length > 0)).toBe(true);
   });
+});
+
+it("uses the UTF-8 byte boundary for standard imports and requires explicit recovery mode for larger originals", () => {
+  const input = fullIncident();
+  const start = JSON.stringify(input);
+  const pad = MAX_IMPORT_BYTES - new TextEncoder().encode(start).length;
+  input.incidentId += "é".repeat(Math.floor(pad / 2)) + "a".repeat(pad % 2);
+  const exact = JSON.stringify(input);
+  expect(new TextEncoder().encode(exact).length).toBe(MAX_IMPORT_BYTES);
+  expect(parseIncidentFile(exact, exact.length).ok).toBe(true);
+  input.incidentId += "é";
+  const oversized = JSON.stringify(input);
+  expect(parseIncidentFile(oversized, oversized.length).ok).toBe(false);
+  expect(parseIncidentFile(oversized, new TextEncoder().encode(oversized).length, "trusted-recovery")).toEqual({ ok:true, incident:input });
+  expect(parseIncidentFile(JSON.stringify({...input, injectedField:true}), MAX_IMPORT_BYTES + 1, "trusted-recovery").ok).toBe(false);
 });

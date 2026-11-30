@@ -1,3 +1,4 @@
+import { deliveryEvidence, deliveryOutcome } from "../core/delivery";
 import type { AmbiguityId } from "../core/ambiguities";
 import { evaluateContentCompleteness } from "../core/content";
 import { toEpochMs, toIstDisplay } from "../core/time";
@@ -58,15 +59,21 @@ function findingsFields(incident: Incident): Field[] {
 }
 
 function intimationReportFields(incident: Incident): Field[] {
-  const notices = incident.noticesSent
-    .filter((n) => n.kind === "dp_intimation")
-    .sort((a, b) => toEpochMs(a.sentAt) - toEpochMs(b.sentAt));
+  const { notices, groups, overlapNote } = deliveryEvidence(incident);
+  notices.sort((a, b) => toEpochMs(a.sentAt) - toEpochMs(b.sentAt));
+  const register: Field[] = groups.length ? [{
+    field: "response.deliveryGroups", label: "Delivery register (latest aggregate outcomes per group)",
+    value: groups.map(deliveryOutcome),
+  }] : [];
   const ap = incident.affectedPrincipals;
   const identified: Field = {
     field: "affectedPrincipals.identified",
     label: "Affected Data Principals identified",
     value: ap.identified === null ? null : [String(ap.identified)],
   };
+  if (notices.length === 0 && register.length) {
+    return [identified, ...register];
+  }
   if (notices.length === 0) {
     return [{ field: "noticesSent[kind=dp_intimation]", label: "Intimations given", value: null }, identified];
   }
@@ -74,7 +81,7 @@ function intimationReportFields(incident: Incident): Field[] {
   const counts = notices.map((n) => n.recipientCount);
   const reached: Field = {
     field: "noticesSent[kind=dp_intimation].recipientCount",
-    label: "Data Principals reached",
+    label: overlapNote ? "Data Principals reached (legacy batch counts)" : "Data Principals reached",
     value: counts.every((c) => c !== null) ? [String(counts.reduce<number>((s, c) => s + (c ?? 0), 0))] : null,
   };
   const channels = [...new Set(notices.map((n) => n.channel ?? "not recorded"))].join(", ");
@@ -91,6 +98,8 @@ function intimationReportFields(incident: Incident): Field[] {
     },
     reached,
     identified,
+    ...register,
+    ...(overlapNote ? [{ field: "response.deliveryGroups", label: "Reconciliation", value: [overlapNote] }] : []),
   ];
 }
 
@@ -119,7 +128,7 @@ export function generateBoardReports(incident: Incident): BoardReports {
   const determination = determinationLines(incident);
   const content = evaluateContentCompleteness(incident).interpretation;
   const viaProcessor: AmbiguityId[] = processorInvolved(incident) ? ["AMB-13"] : [];
-  const submission = "Submission channel: none prescribed (AMB-08).";
+  const submission = "Confirm the Board’s current breach-intimation channel before submitting (AMB-08).";
 
   const initialContent = content.filter((i) => i.requirementIds.includes("BR-BD-01"));
   const initial = renderDraft({

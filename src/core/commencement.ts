@@ -68,6 +68,7 @@ export function commencementBanner(now?: IsoDateTime): CommencementBanner {
     provisions: ["DPDP Rules, 2025 r. 7", "DPDP Act, 2023 s.8(6)"],
     stated: [
       'Rules r. 1(4), as corrected by G.S.R. 892(E): "eighteen months after the date of publication in the Official Gazette".',
+      "MeitY schedules the Data Fiduciary obligations for 13 May 2027 in its 14 November 2026 update (PIB release 2336151).",
       'G.S.R. 843(E) cl. (c): "eighteen months from the date of publication of this gazette".',
     ],
     publicationDate: RULES_PUBLICATION_DATE,
@@ -77,8 +78,8 @@ export function commencementBanner(now?: IsoDateTime): CommencementBanner {
     alternatives,
     status,
     banner:
-      `Rule 7 breach intimation: computed commencement ${computedDate} (IST). ` +
-      `Not a date stated in the Rules — assumption: ${assumption} See AMB-14.`,
+      `Rule 7 breach intimation is scheduled for ${computedDate} (IST). ` +
+      "Source: MeitY, 14 November 2026, PIB release 2336151. See AMB-14 for the Gazette calculation.",
     interpretation: [
       interpretation("AMB-14", ["BR-GEN-04"], assumption, alternatives),
     ],

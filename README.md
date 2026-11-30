@@ -6,6 +6,20 @@ A free, open-source guide for people who need a place to start after a possible 
 incident. Answer six plain-language questions, identify what is still unknown, and download
 a summary for your manager or privacy reviewer. No account or paid service is needed.
 
+## Using the version-2 application
+
+Start a fictional incident from the home screen, or select **Open privacy operations** to work with your organisation’s processing inventory. The incident file and privacy workspace have separate backups. Individuals can open a public purpose notice in a fresh workspace to prepare a consent request. Share individual notices and replies through your organisation’s verified channel.
+
+| Workspace | Work you can do |
+| --- | --- |
+| Breach response | Import processor updates, track delivery groups and retries, approve notice wording, link Board filings to acknowledgements, verify corrective actions, and close or reopen a case. |
+| Privacy operations | Maintain the service and purpose inventory, issue notices, handle consent withdrawals, respond to rights requests and grievances, track erasure across processors, review safeguards and conditional obligations, and open outstanding work from the accountability dashboard. |
+| Operator integrations | Use the TSI connector for a single-purpose withdrawal and confirmed provider receipt. Teams can run the separate mutual-TLS service for encrypted shared records and recovery. |
+
+For a release exercise, work through the [fictional incident walkthrough](docs/VERSION-2-WALKTHROUGH.md). For operator configuration, see the [TSI adapter guide](docs/TSI-CONNECTOR.md) and [shared service guide](shared/README.md). Independent legal, fluent-language, novice-user, and assistive-technology reviews remain open.
+
+The shared service includes a [versioned workspace API](shared/README.md#workspace-api) for records, revision-checked updates and audit history. The [performance report](docs/PERFORMANCE.md) describes the load tests and how to reproduce them.
+
 ## Start here
 
 - **Browser demo (pending first deployment):** [Breach Guide on GitHub Pages](https://pvud14.github.io/dpdp-breach-kit/).
@@ -36,25 +50,11 @@ Protection Rules, 2025** (DPDP Rules), read with s.8(6) of the Digital Personal 
 > qualified lawyer. Where the text is ambiguous, the code says so (`AMB-xx` references) instead of
 > choosing silently.
 
-## Status as of 2026-10-22
+## Implementation schedule and Board communications
 
-**Commencement of Rule 7.** The Rules do not print a calendar date. Rule 1(4), as corrected by
-G.S.R. 892(E), brings Rule 7 into force "eighteen months after the date of publication in the
-Official Gazette"; the Rules were published on 13 November 2025 (G.S.R. 846(E)). Act s.8(6)
-commences "eighteen months from the date of publication" under G.S.R. 843(E).
+On 14 November 2026 MeitY confirmed **13 May 2027** as the scheduled start for key Data Fiduciary obligations. Rule 7 falls in the 18-month phase under Rule 1(4). The app uses the start of that calendar day in IST for its timing display. [MeitY announcement](https://www.pib.gov.in/PressReleaseIframePage.aspx?Lang=1&PRID=2336151&Reg=3) · [DPDP Rules, Rules 1 and 7](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf)
 
-- **Computed date: 13 May 2027** (publication date + 18 calendar months, in force from 00:00 IST).
-  This is a computation, not a stated date. An alternative reading gives 14 May 2027 (AMB-14).
-- **As of 2026-10-22, Rule 7 is not yet in force** on that computation.
-- No amendment to the Rules after the 10 December 2025 corrigendum was found as of 2026-10-22;
-  that search was not exhaustive (see docs/requirements.md §7).
-
-**Board format.** **No official Data Protection Board breach-report format, template or portal was
-found as of 2026-10-22** (see docs/requirements.md §6). The Board drafts produced here are plain
-text organised by the content Rule 7(2) requires; they are not an official form, and no submission
-channel is assumed (AMB-08).
-
-Check these points again before relying on them: both can change after the date above.
+MeitY identifies `dpbi.gov.in` as the portal for **Consent Manager registration**, effective 13 November 2026. As of the 30 November 2026 source review, the project has yet to verify a Board breach-intimation form or submission channel. Confirm current Board instructions before sending the drafts. [Source checks and scope](docs/requirements.md#6-data-protection-board--breach-report-format-or-portal)
 
 ## How it fits together
 
@@ -94,7 +94,7 @@ a terminal in a folder where you want to keep the project. The commands do not r
 particular drive or folder name:
 
 ```sh
-git clone https://github.com/PVUD14/dpdp-breach-kit.git
+git clone --branch version-2 https://github.com/PVUD14/dpdp-breach-kit.git
 cd dpdp-breach-kit
 npm ci
 npm run build      # library into dist/, intake page into dist/app/
@@ -201,3 +201,7 @@ private vulnerability reporting. Everyone who has contributed is listed in
 
 Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Copyright 2026 PVUDivakar.
+
+## Shared records for teams
+
+The [optional self-hosted service](shared/README.md) adds certificate-based team access, encrypted case storage, revision checks, retention and backup recovery. Staff can exchange records with the local editor using its JSON backup format.

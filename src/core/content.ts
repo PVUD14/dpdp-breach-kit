@@ -1,3 +1,4 @@
+import { deliveryEvidence } from "./delivery";
 import { interpretation, type Interpretation, type RequirementId } from "./ambiguities";
 import type { Incident } from "./types";
 
@@ -107,9 +108,11 @@ export function evaluateContentCompleteness(incident: Incident): ContentComplete
     findingsItem = item("BR-BD-05", "r. 7(2)(b)(iv)", [["description.findingsOnResponsiblePerson.summary", text(findings.summary)]]);
   }
 
-  const dpNotices = incident.noticesSent.filter((n) => n.kind === "dp_intimation");
-  const dpReportItem = item("BR-BD-07", "r. 7(2)(b)(vi)", [["noticesSent[kind=dp_intimation]", dpNotices.length > 0]]);
-  if (dpNotices.length === 0) {
+  const evidence = deliveryEvidence(incident);
+  const dpReportItem = item("BR-BD-07", "r. 7(2)(b)(vi)",
+    [["noticesSent[kind=dp_intimation]", evidence.present]], evidence.overlapNote);
+  if (evidence.overlapNote) dpReportItem.status = "needs_review";
+  if (!evidence.present) {
     notes.push(
       interpretation(
         "AMB-10",

@@ -8,7 +8,8 @@ describe("commencementBanner", () => {
     expect(b.computedDate).toBe("2027-05-13");
     expect(b.computedStart).toBe("2027-05-13T00:00:00.000+05:30");
     expect(b.assumption).toContain("18 calendar months");
-    expect(b.banner).toContain("Not a date stated in the Rules");
+    expect(b.banner).toContain("scheduled for 2027-05-13");
+    expect(b.stated.join(" ")).toContain("14 November 2026");
     expect(b.alternatives[0]).toMatch(/^2027-05-14/);
     expect(b.interpretation.map((i) => i.ambiguityId)).toEqual(["AMB-14"]);
     expect(b.status).toBeNull();

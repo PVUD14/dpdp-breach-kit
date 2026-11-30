@@ -23,13 +23,13 @@ Record: reviewer, date, and what you looked at, next to each item you complete.
   the English (printed p. 26) and note any difference in meaning.
 - [ ] **Amendments and corrigenda on the e-Gazette.** Search egazette.gov.in directly for any
   amendment or corrigendum to G.S.R. 846(E) after 10 December 2025, and for any corrigendum to
-  G.S.R. 843(E). Record the search date. Update the README "as of" date only if you do this.
+  G.S.R. 843(E). Record the date and scope of the Gazette search separately from Ministry announcement checks.
 - [ ] **Act s.2(u) citation.** Confirm in the Act PDF that the definition of "personal data breach"
   is clause (u) of section 2, and that the README, code (`src/core/checklist.ts`) and
   `docs/requirements.md` all cite it as s.2(u).
 - [ ] **Board format or portal.** Check again whether the Data Protection Board has published a
-  breach-intimation format, template or portal, and record the URL and date (README states "none
-  found as of 2026-10-22").
+  breach-intimation format, template or portal. Record the URL, date and filing procedure. The November
+  2026 source check identifies a Consent Manager registration service; the breach channel needs verification.
 
 ## Code and drafts
 

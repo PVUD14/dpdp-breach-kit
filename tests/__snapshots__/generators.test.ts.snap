@@ -8,7 +8,7 @@ Incident reference: INC-TEST-0001
 Data Fiduciary became aware (as recorded): 20 Oct 2026, 09:00:00 IST
 Due: within seventy-two hours of becoming aware, or such longer period as the Board allows on a written request (r. 7(2)(b)).
 The deadline is not computed in this draft: use computeBoardReportDeadline with an explicit awareness basis (AMB-01).
-Submission channel: none prescribed (AMB-08).
+Confirm the Board’s current breach-intimation channel before submitting (AMB-08).
 Breach checklist (Act s.2(u), s.17(1)): definition = meets_definition; intimation = required.
 
 1. Updated and detailed description [BR-BD-02 · r. 7(2)(b)(i)]
@@ -46,7 +46,7 @@ AMBIGUITIES THAT APPLY (docs/requirements.md §5)
 - AMB-01: "On becoming aware" is not defined; the 72-hour clock and "without delay" both run from it.
 - AMB-05: No risk, harm or severity threshold is stated; on the text any personal data breach triggers intimation.
     Applied here: No risk, harm or severity threshold is applied: any breach that meets the definition is reported as requiring intimation.
-- AMB-08: No form, template, channel, address or portal is prescribed for intimation to the Board.
+- AMB-08: Rule 7 specifies the information to provide. Verify the Board’s current filing instructions separately.
 - AMB-09: No obligation to send updates after the 72-hour detailed report is stated.
     Applied here: Only the single detailed report under r. 7(2)(b) is checked; no later updates are expected or tracked.
 - AMB-10: The 72-hour report must cover Data Principal intimations, but r. 7(1) says only "without delay".
@@ -72,7 +72,7 @@ Intimation of personal data breach to the Data Protection Board — initial (r. 
 Incident reference: INC-TEST-0001
 Data Fiduciary became aware (as recorded): 20 Oct 2026, 09:00:00 IST
 Due: "without delay" after becoming aware (r. 7(2)(a)).
-Submission channel: none prescribed (AMB-08).
+Confirm the Board’s current breach-intimation channel before submitting (AMB-08).
 Breach checklist (Act s.2(u), s.17(1)): definition = meets_definition; intimation = required.
 
 1. Description of the breach [BR-BD-01 · r. 7(2)(a)]
@@ -89,7 +89,7 @@ AMBIGUITIES THAT APPLY (docs/requirements.md §5)
     Applied here: No risk, harm or severity threshold is applied: any breach that meets the definition is reported as requiring intimation.
 - AMB-07: "Location of occurrence" may mean a geographic place, a system or environment, or an entity.
     Applied here: description.location is checked for presence only; which sense of "location" it records is not checked.
-- AMB-08: No form, template, channel, address or portal is prescribed for intimation to the Board.
+- AMB-08: Rule 7 specifies the information to provide. Verify the Board’s current filing instructions separately.
 
 HUMAN REVIEW CHECKLIST — PLAIN LANGUAGE (BR-DP-03: "concise, clear and plain manner")
 [ ] Concise: each section says only what the reader needs; no repetition.

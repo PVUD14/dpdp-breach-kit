@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shared DPDP records</title><script type="module" src="/client.js"></script></head>
+<body><main><h1>Shared DPDP records</h1><p id="identity"></p>
+<p>Download a record for local editing in Breach Guide. Keep the displayed revision reference to upload the result.</p>
+<div><label>Record <select id="records"></select></label> <button id="refresh">Refresh first page</button> <button id="more-records" disabled>Next records</button> <button id="download">Download selected record</button></div>
+<p><label>Revision reference <input id="reference" placeholder="Record UUID @ revision"></label></p>
+<fieldset id="editing"><legend>Upload a local backup</legend><label>Incident or privacy workspace JSON <input id="file" type="file" accept=".json,application/json"></label>
+<button id="create">Create shared record</button> <button id="update">Update reviewed revision</button></fieldset>
+<fieldset id="policy"><legend>Retention decisions</legend>
+<label>Authority or evidence reference <input id="evidence"></label> <label>Retention deadline in UTC <input id="expiry" placeholder="2028-05-01T00:00:00.000Z"></label>
+<button id="hold">Record hold</button> <button id="release">Release hold</button> <button id="retain">Set deadline</button> <button id="purge">Purge expired record</button></fieldset>
+<button id="audit">View change history</button> <button id="more-history" disabled>Next changes</button><p id="status" role="status"></p><pre id="history"></pre></main></body></html>

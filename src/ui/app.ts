@@ -1,3 +1,4 @@
+import { mountPrivacyWorkspace } from "./privacyWorkspace";
 /**
  * DOM layer for the intake page. All content is set with textContent / attributes; no
  * innerHTML, eval, network, storage or cookies. State lives in memory only.
@@ -19,6 +20,7 @@ import {
   formToIncident,
   incidentToForm,
   labelForPath,
+  MAX_IMPORT_BYTES,
   parseIncidentFile,
   progressOf,
   type Basis,
@@ -138,7 +140,7 @@ export function mountApp(root: HTMLElement): void {
         el(
           "div",
           { class: "brand" },
-          el("img", { class: "brand-logo", src: "./brand/breach-guide-logo.png", alt: "", width: "1347", height: "1553" }),
+          el("img", { class: "brand-logo", src: "./brand/breach-guide-logo-216.png", alt: "", width: "216", height: "249" }),
           el(
             "div",
             {},
@@ -238,16 +240,7 @@ export function mountApp(root: HTMLElement): void {
   const mainContent = root.querySelector("main")!;
   const formColumn = root.querySelector(".form-column")!;
   mainContent.hidden = true;
-  const workspace = mountWorkspace(workspaceRoot, {
-    incident: () => state.incident,
-    response: () => state.form.response!,
-    changed: () => { state.basis = state.form.response!.basis; basisSelect.value = state.basis; recompute(); },
-    open: () => importInput.click(), save: saveFile, say,
-    isReviewer: () => reviewer,
-    hasSession: () => hasSession,
-    editAnswers: () => { reviewer = false; wizardStep = 0; renderForm(); workspace.render(); document.getElementById("wizard-heading")?.focus(); },
-    openReviewer: () => setReviewer(true),
-    start: practice => {
+  function startIncident(practice: ReturnType<typeof emptyResponse>["practice"]) {
       if (workspace.dirty() && !window.confirm("Start over? Unexported answers will be lost. Cancel to export first.")) return;
       hasSession = true;
       state.form = emptyFormState(); state.form.response = emptyResponse(); state.form.response.practice = practice;
@@ -258,7 +251,17 @@ export function mountApp(root: HTMLElement): void {
       state.basis = ""; basisSelect.value = ""; wizardStep = 0; reviewer = false; workspace.reset(); workspace.markDirty();
       renderForm(); workspace.renderDetails(); recompute();
       document.getElementById("wizard-heading")?.focus();
-    },
+  }
+  const workspace = mountWorkspace(workspaceRoot, {
+    incident: () => state.incident,
+    response: () => state.form.response!,
+    changed: () => { state.basis = state.form.response!.basis; basisSelect.value = state.basis; recompute(); },
+    open: () => importInput.click(), save: saveFile, say,
+    isReviewer: () => reviewer,
+    hasSession: () => hasSession,
+    editAnswers: () => { reviewer = false; wizardStep = 0; renderForm(); workspace.render(); document.getElementById("wizard-heading")?.focus(); },
+    openReviewer: () => setReviewer(true),
+    start: startIncident,
     focus: path => {
       wizardStep = -1; reviewer = true; renderForm();
       const aliases: Record<string, string> = { "classification.compromises": "classification.compromises.confidentiality" };
@@ -268,6 +271,42 @@ export function mountApp(root: HTMLElement): void {
       target?.focus(); target?.scrollIntoView({ block: "center" });
     }
   });
+  const privacyRoot = el("section", { id: "privacy-operations", "aria-label": "Privacy operations" });
+  privacyRoot.hidden = true; root.after(privacyRoot);
+  const openPrivacy = el("button", { type: "button", class: "secondary" }, "Open privacy operations");
+  root.querySelector(".app-header-inner")!.append(openPrivacy);
+  const leavePrivacy = () => {
+    privacyRoot.hidden = true; root.hidden = false;
+    if (!mainContent.hidden) renderTimePanels();
+    openPrivacy.focus();
+  };
+  const incidentCategories = () => (state.form.values["dataCategories"] ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  mountPrivacyWorkspace(privacyRoot, { openDelivery: group => {
+    leavePrivacy(); setReviewer(true);
+    const panel = document.getElementById("review-delivery-groups") as HTMLDetailsElement | null;
+    if (panel) {
+      panel.open = true;
+      const row = [...panel.querySelectorAll<HTMLElement>("[data-group]")].find(el => el.dataset["group"] === group);
+      (row ?? panel.querySelector("summary"))?.focus();
+    }
+  }, incident: () => hasSession ? state.incident : null, leave: leavePrivacy, categories: incidentCategories, download: saveFile,
+    apply: (purpose, confirmed) => {
+      leavePrivacy();
+      if (!hasSession) startIncident(null);
+      if (!hasSession) return;
+      const existing = incidentCategories();
+      const known = new Set(existing.map(x => x.toLowerCase()));
+      state.form.values["dataCategories"] = [...existing, ...confirmed.filter(v => !known.has(v.toLowerCase()))].join("\n");
+      const response = state.form.response!;
+      response.reviewedAt = null;
+      response.history.push({ at: practiceNow(response), description: "Confirmed inventory categories from " + purpose.serviceName + " / " + purpose.id });
+      workspace.markDirty(); renderForm(); workspace.renderDetails(); recompute();
+      say("Confirmed categories added to the incident.");
+    }
+  });
+  openPrivacy.addEventListener("click", () => {
+    root.hidden = true; privacyRoot.hidden = false; privacyRoot.querySelector("h1")?.focus();
+  });
   const modes = el("nav", { class: "mode-switcher", "aria-label": "Choose your workspace" });
   const simpleMode = el("button", { type: "button" }, "Your next steps");
   const reviewerMode = el("button", { type: "button" }, "For your reviewer");
@@ -275,10 +314,12 @@ export function mountApp(root: HTMLElement): void {
   reviewerMode.addEventListener("click", () => setReviewer(true));
   modes.append(simpleMode, reviewerMode);
   root.querySelector(".page")!.insertBefore(modes, workspaceRoot);
-  function setReviewer(value: boolean): void {
-    reviewer = value; wizardStep = -1; renderForm(); recompute();
-    if (value && !state.incident) errorsBox.focus();
-    else document.getElementById(value ? "response-overview-title" : "beginner-overview-title")?.focus();
+  function setReviewer(value: boolean, focusTarget: HTMLElement | null = null): void {
+    reviewer = value; wizardStep = -1; renderForm();
+    if (value && !workspaceRoot.querySelector(".response-details")?.firstChild) workspace.renderDetails();
+    recompute();
+    const target = focusTarget ?? (value && !state.incident ? errorsBox : document.getElementById(value ? "response-overview-title" : "beginner-overview-title"));
+    target?.focus();
   }
   function updateMode(): void {
     const started = hasSession;
@@ -289,8 +330,6 @@ export function mountApp(root: HTMLElement): void {
     simpleMode.setAttribute("aria-pressed", String(!reviewer)); reviewerMode.setAttribute("aria-pressed", String(reviewer));
   }
   workspace.clockSlot.append(root.querySelector(".basis-card")!, deadlineBox, elapsedBox);
-  formEl.addEventListener("input", () => { state.form.response!.reviewedAt = null; workspace.markDirty(); workspace.render(); });
-  formEl.addEventListener("change", () => { state.form.response!.reviewedAt = null; workspace.markDirty(); workspace.render(); });
 
   // ------------------------------------------------------------ form rendering
 
@@ -457,6 +496,7 @@ export function mountApp(root: HTMLElement): void {
     if (wizardStep >= 0) workspace.guidedSlot.append(formEl);
     else formColumn.append(formEl);
     updateMode();
+    if (!hasSession) { formEl.replaceChildren(); return; }
     if (wizardStep >= 0) {
       const heading = el("h2", { id: "wizard-heading", tabindex: "-1" }, wizardTitles[wizardStep]!);
       const explanations = ["Choose the closest description. You don't need to know the technical cause.",
@@ -505,7 +545,7 @@ export function mountApp(root: HTMLElement): void {
       back.addEventListener("click", () => { wizardStep--; renderForm(); document.getElementById("wizard-heading")?.focus(); });
       const next = el("button", { type: "button", class: "primary" }, wizardStep === 5 ? "See my response plan" : "Continue");
       const full = el("button", { type: "button", class: "ghost reviewer-shortcut" }, "Open full incident form");
-      full.addEventListener("click", () => { reviewer = true; wizardStep = -1; renderForm(); workspace.renderDetails(); workspace.render(); document.getElementById("form-title")?.focus(); });
+      full.addEventListener("click", () => setReviewer(true, document.getElementById("form-title")));
       next.addEventListener("click", () => {
         const validation = formToIncident(state.form);
         if (validation.errors.length) { recompute(); say("Correct the highlighted answer before continuing."); errorsBox.scrollIntoView({ block: "center" }); return; }
@@ -739,7 +779,6 @@ export function mountApp(root: HTMLElement): void {
     state.tabChanged = state.activeTab !== i;
     state.activeTab = i;
     renderDrafts();
-    workspace.render();
     document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)?.focus();
   }
 
@@ -793,7 +832,7 @@ export function mountApp(root: HTMLElement): void {
 
   function recompute(preserveReview = false): void {
     updateMode();
-    const answers = JSON.stringify([state.form.values, state.form.sets, state.form.none, state.form.rows]);
+    const answers = JSON.stringify([state.form.values, state.form.sets, state.form.none, state.form.rows, state.form.response!.containment]);
     if (!preserveReview && previousAnswers && answers !== previousAnswers) {
       state.form.response!.reviewedAt = null;
       workspace.markDirty();
@@ -820,17 +859,27 @@ export function mountApp(root: HTMLElement): void {
           }),
         ),
       );
-      placeholderPanel(checklistBox, "checklist", "Is this a data breach?", "shield");
     } else {
       errorsBox.replaceChildren();
-      const vm = checklistPanel(state.incident!);
+    }
+    workspace.render();
+    if (mainContent.hidden) {
+      for (const panel of [checklistBox, deadlineBox, elapsedBox, draftsBox]) {
+        panel.replaceChildren();
+        delete panel.dataset["shape"];
+      }
+      return;
+    }
+    if (state.incident) {
+      const vm = checklistPanel(state.incident);
       const statusIcon: IconName = vm.tone === "warn" ? "alert" : vm.tone === "ok" ? "check" : "help";
       renderPanel(checklistBox, "checklist", vm, { icon: statusIcon });
+    } else {
+      placeholderPanel(checklistBox, "checklist", "Is this a data breach?", "shield");
     }
     renderProgress();
     renderTimePanels();
     renderDrafts();
-    workspace.render();
   }
 
   function renderProgress(): void {
@@ -869,18 +918,26 @@ export function mountApp(root: HTMLElement): void {
     }
     const { filename, text } = exportIncident(state.incident);
     saveFile(filename, text, "application/json");
-    workspace.exported();
-    say(`Saved ${filename} to your computer. Use "Open a saved file" to continue later.`);
+    if (new Blob([text]).size > MAX_IMPORT_BYTES) {
+      workspace.markDirty();
+      say("Large backup download requested. Confirm the file was saved by choosing it in Open a saved file and selecting Recover this backup.");
+    } else {
+      workspace.exported();
+      say(`Download requested for ${filename}. Check your downloads before closing.`);
+    }
   });
 
-  importInput.addEventListener("change", () => {
-    const file = importInput.files?.[0];
-    importInput.value = "";
-    if (!file) return;
-    if (file.size > 1_000_000) { say("This file is too large (over 1 MB)."); return; }
+  let importAttempt = 0;
+  async function openBackup(file: File, attempt: number, mode: "standard" | "trusted-recovery") {
     if (workspace.dirty() && !window.confirm("Replace the current incident? Export first if you want to keep unexported changes.")) return;
-    file.text().then((text) => {
-      const r = parseIncidentFile(text, file.size);
+    const revision = workspace.revision();
+    try {
+      const text = await file.text();
+      if (attempt !== importAttempt || revision !== workspace.revision()) {
+        if (attempt === importAttempt) say("The incident changed while the backup was opening. Select the file again.");
+        return;
+      }
+      const r = parseIncidentFile(text, file.size, mode);
       if (!r.ok) {
         say(`Couldn't open this file. It may not be a file saved from this page, or it was changed. Details: ${r.errors.slice(0, 5).join("; ")}${r.errors.length > 5 ? ` (+${r.errors.length - 5} more)` : ""}`);
         return;
@@ -892,11 +949,26 @@ export function mountApp(root: HTMLElement): void {
       state.basis = state.form.response.basis; basisSelect.value = state.basis; wizardStep = -1;
       workspace.reset();
       if (r.incident.schemaVersion === 1) workspace.markDirty();
-      workspace.renderDetails();
       renderForm();
+      workspace.renderDetails();
       recompute(true);
       say(`Opened ${file.name}.${r.incident.schemaVersion === 1 ? " Upgraded to version 2 in memory; your original file is unchanged. Export to save response tracking." : ""}`);
-    }, () => say("Couldn't read that file."));
+    } catch { say("Couldn't read that file. Your current incident is still open."); }
+  }
+
+  importInput.addEventListener("change", () => {
+    const file = importInput.files?.[0];
+    importInput.value = "";
+    const attempt = ++importAttempt;
+    if (!file) return;
+    if (file.size <= MAX_IMPORT_BYTES) { void openBackup(file, attempt, "standard"); return; }
+    say("Standard import is limited to 1 MB. Recover this larger file only if you recognise it as your own exported incident backup.");
+    const recover = el("button", { type: "button", class: "secondary" }, "Recover this backup");
+    recover.addEventListener("click", () => {
+      if (attempt !== importAttempt || !window.confirm(`Read and validate this trusted backup (${file.size.toLocaleString()} bytes)? Large files use additional memory.`)) return;
+      void openBackup(file, attempt, "trusted-recovery");
+    });
+    status.append(recover);
   });
 
   resetButton.addEventListener("click", () => {
@@ -919,5 +991,7 @@ export function mountApp(root: HTMLElement): void {
   renderForm();
   workspace.renderDetails();
   recompute();
-  setInterval(renderTimePanels, 1000);
+  setInterval(() => {
+    if (!mainContent.hidden && !root.hidden && !document.hidden) renderTimePanels();
+  }, 1000);
 }

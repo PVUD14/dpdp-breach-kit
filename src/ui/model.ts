@@ -551,8 +551,8 @@ export type ImportResult = { ok: true; incident: Incident } | { ok: false; error
  * validateIncident, including own keys named like Object.prototype members ("__proto__",
  * "constructor", "toString"), because it checks field names with own-property semantics.
  */
-export function parseIncidentFile(text: string, byteLength: number): ImportResult {
-  if (byteLength > MAX_IMPORT_BYTES) return { ok: false, errors: ["This file is too large (over 1 MB)."] };
+export function parseIncidentFile(text: string, byteLength: number, mode: "standard" | "trusted-recovery" = "standard"): ImportResult {
+  if (mode === "standard" && (byteLength > MAX_IMPORT_BYTES || new TextEncoder().encode(text).byteLength > MAX_IMPORT_BYTES)) return { ok: false, errors: ["This file is too large (over 1 MB)."] };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -595,13 +595,13 @@ export const PLAIN_QUESTIONS: Readonly<Record<string, string>> = {
   "AMB-05": "Does a small or low-risk breach still need notices? The law sets no minimum.",
   "AMB-06": "How do you reach people with no contact details on file? The law doesn't say.",
   "AMB-07": 'Does "where it happened" mean a place, a system or a vendor? The law doesn\'t say.',
-  "AMB-08": "How do you send the notice to the Board? No official form or website has been published.",
+  "AMB-08": "How does the Board currently accept a breach report?",
   "AMB-09": "Do you need to send updates after the 72-hour report? The law doesn't say.",
   "AMB-10": "What if not everyone has been told by the time of the 72-hour report? The law doesn't say.",
   "AMB-11": "How much must you say about who caused it? The law doesn't say.",
   "AMB-12": "When must you ask for more time, and what applies while you wait? The law doesn't say.",
   "AMB-13": "Does the clock start when your vendor found out, or when you did? The law doesn't say.",
-  "AMB-14": "When exactly do these rules start? The date shown is calculated, not stated in the Rules.",
+  "AMB-14": "When does the published schedule say these rules start?",
   "AMB-15": "Does a legal exemption apply? Only a lawyer can decide.",
   "AMB-16": "Is the penalty amount right? It needs checking against the printed law.",
   "AMB-17": "Is unauthorised use a breach even if nothing was exposed, changed or lost? The wording is unclear.",
@@ -746,9 +746,10 @@ export function elapsedPanel(incident: Incident, basis: Basis, nowIso: string): 
         value:
           e.status === "sent"
             ? `Sent ${friendlyDuration(e.elapsedMs)} after you found out`
+            : e.status === "sent_time_unknown" ? "Delivery recorded. First dispatch time unknown."
             : `Not sent yet — ${friendlyDuration(e.elapsedMs)} so far`,
       })),
-      { label: "People told so far", value: `${p.notified} of ${p.identified ?? "unknown"}` },
+      { label: "People told so far", value: p.notified === null ? "Reconcile overlapping delivery sources" : `${p.notified} of ${p.identified ?? "unknown"}` },
     ],
     notes: notesOf(t.interpretation),
   };
@@ -760,12 +761,12 @@ export function commencementPanel(nowIso: string): PanelVM {
     title: "When the rules start",
     tone: b.status === "on_or_after_computed_date" ? "ok" : "neutral",
     summary:
-      "The Rules don't give a calendar date. They say Rule 7 starts eighteen months after they were published " +
-      `(13 Nov 2025). We calculate that as ${formatDay(b.computedDate)}. Check this with your adviser.`,
+      `Rule 7 is scheduled for ${formatDay(b.computedDate)}. MeitY published the timetable for organisations handling personal data on 14 November 2026.`,
     lines: [
-      { label: "Today", value: b.status === "on_or_after_computed_date" ? "Rule 7 is in force (on our calculation)" : "Rule 7 is not in force yet (on our calculation)" },
+      { label: "Today", value: b.status === "on_or_after_computed_date" ? "The published commencement date has been reached." : "The published commencement date is ahead." },
       ...b.stated.map((s) => ({ label: "What the official text says", value: s })),
-      ...b.alternatives.map((a) => ({ label: "Another possible reading", value: a })),
+      { label: "Ministry update (14 November 2026)", value: "Press Information Bureau release 2336151. See the project README for the source." },
+      ...b.alternatives.map((a) => ({ label: "Earlier project interpretation", value: a })),
     ],
     notes: notesOf(b.interpretation),
   };
@@ -778,11 +779,11 @@ function formatDay(isoDate: string): string {
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
-/** One-line commencement status for the page header. The date is computed, not stated (AMB-14). */
+/** One-line commencement status for the page header. The Gazette calculation matches MeitY’s published schedule (AMB-14). */
 export function commencementHeadline(nowIso: string): { text: string; reached: boolean } {
   const b = commencementBanner(nowIso);
   return {
-    text: `Rule 7 starts on ${formatDay(b.computedDate)} by our calculation — the Rules don't give an exact date.`,
+    text: `MeitY’s published Rule 7 schedule: ${formatDay(b.computedDate)}.`,
     reached: b.status === "on_or_after_computed_date",
   };
 }

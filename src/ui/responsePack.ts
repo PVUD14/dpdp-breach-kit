@@ -1,3 +1,7 @@
+import { version } from "../../package.json";
+import { actionRecord, closureSummary } from "../core/closure";
+import { vendorSummary } from "../core/vendor";
+import { communicationsText } from "../core/communications";
 import type { Incident } from "../core/types";
 import { responseAssessment, emptyResponse } from "../core/response";
 import { draftTabs, deadlinePanel, labelForPath, progressOf } from "./model";
@@ -9,7 +13,7 @@ export function responsePack(incident: Incident, now: string): string {
   const deadline = deadlinePanel(incident, r.basis, now);
   const progress = progressOf(incident);
   return ["DRAFT RESPONSE PACK — HUMAN REVIEW REQUIRED", r.practice ? "FICTIONAL PRACTICE — DO NOT SEND" : "Incident preparation record",
-    `Incident: ${incident.incidentId}`, `Generated: ${now}`, `File schema: ${incident.schemaVersion}; application: 0.2.0`,
+    `Incident: ${incident.incidentId}`, `Generated: ${now}`, `File schema: ${incident.schemaVersion}; application: ${version}`,
     "", "INTERNAL SUMMARY", `What happened: ${incident.description.nature ?? "[NOT PROVIDED]"}`,
     `Affected people (estimate): ${incident.affectedPrincipals.estimatedTotal ?? "[NOT PROVIDED]"}`,
     `Data categories: ${incident.dataCategories.join(", ") || "[NOT PROVIDED]"}`,
@@ -23,6 +27,10 @@ export function responsePack(incident: Incident, now: string): string {
     `Vendor aware: ${incident.awareness.processorAwareAt ?? "[NOT PROVIDED]"}`,
     `Containment started: ${r.containmentStartedAt ?? "[NOT PROVIDED]"}`,
     `Response preparation started: ${r.preparationStartedAt ?? "[NOT PROVIDED]"}`,
+    ...incident.noticesSent.filter(n => n.kind !== "dp_intimation").map(n => `${n.kind} submitted: ${n.sentAt}`),
+    ...[["Initial Board acknowledgement", r.initialBoardReference], ["Detailed Board acknowledgement", r.detailedBoardReference],
+      ["Extension correspondence", r.extensionDecisionReference], ["Extension requested", incident.extension.requestedAt],
+      ["Extension granted until", incident.extension.grantedUntil]].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`),
     "", "TIMING AND ASSUMPTIONS", `Clock basis: ${r.basis || "not selected"}`, `Reason: ${r.basisReason || "[NOT PROVIDED]"}`,
     deadline.summary, ...deadline.lines.map(l => `${l.label}: ${l.value}`), ...deadline.notes,
     "The 72-hour calculation concerns the detailed Board report; it is not a waiting period for other notices. Verify applicability and current requirements with an adviser.",
@@ -31,7 +39,10 @@ export function responsePack(incident: Incident, now: string): string {
     "[ ] Confirm current requirements, recipients, submission channel, and notice language with a reviewer.",
     `Reviewer role: ${r.reviewerRole || "[NOT PROVIDED]"}`, `Review recorded at: ${r.reviewedAt ?? "[NOT PROVIDED]"}`,
     `Review notes: ${r.reviewNote || "[NOT PROVIDED]"}`, "Review entries are self-reported, not proof of approval.",
-    "", "ACTION REGISTER", ...r.actions.map(t => `[${t.status}] ${t.description} | Owner role: ${t.ownerRole || "unassigned"} | Updated: ${t.updatedAt}`),
+    ...(communicationsText(r).length ? ["", "REVIEWED COMMUNICATIONS AND DELIVERY HISTORY", ...communicationsText(r)] : []),
+    ...(r.vendorUpdates?.length ? ["", "VENDOR UPDATES", ...r.vendorUpdates.map(update => vendorSummary(update, incident))] : []),
+    "", "ACTION REGISTER", ...r.actions.map(actionRecord),
+    ...(r.closureEvents?.length ? ["", "INCIDENT CLOSURE HISTORY", ...r.closureEvents.map(closureSummary)] : []),
     "", "ACTIVITY / EVIDENCE REFERENCES (editable record, not a tamper-proof audit trail)", ...r.history.map(h => `${h.at}: ${h.description}`),
     ...draftTabs(incident).flatMap(d => ["", "=".repeat(60), d.label.toUpperCase(), d.text]),
     ...(r.practice ? ["", "PRACTICE DEBRIEF", `Scenario: ${r.practice.scenario}; inject index: ${r.practice.step}`,
