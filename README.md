@@ -187,3 +187,7 @@ private vulnerability reporting. Everyone who has contributed is listed in
 
 Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Copyright 2026 PVUDivakar.
+
+## Shared records for teams
+
+The [optional self-hosted service](shared/README.md) adds certificate-based team access, encrypted case storage, revision checks, retention and backup recovery. Staff can exchange records with the local editor using its JSON backup format.
