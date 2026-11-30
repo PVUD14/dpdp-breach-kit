@@ -64,3 +64,25 @@ describe("response workspace", () => {
     }
   });
 });
+
+it("preserves delivery outcomes, retries and Board references through export", () => {
+  const incident = record();
+  const group = { group: "Members", version: "v1", language: "English", channel: "email", at: now,
+    targeted: 100, retries: 6, delivered: 96, failed: 4, reference: "batch-14" };
+  incident.response.deliveryGroups = [group];
+  incident.response.initialBoardReference = "ack-51";
+  const file = exportIncident(incident);
+  const loaded = parseIncidentFile(file.text, file.text.length);
+  expect(loaded.ok).toBe(true);
+  if (!loaded.ok) throw new Error("Delivery register did not round trip");
+  expect(loaded.incident.response).toEqual(incident.response);
+  const pack = responsePack(loaded.incident, now);
+  expect(pack).toContain("100 targeted | 106 attempts | 96 delivered | 4 unresolved failures | 0 unknown");
+  expect(pack).toContain("Initial Board acknowledgement: ack-51");
+  group.failed = 5;
+  expect(validateIncident(incident).ok).toBe(false);
+  group.failed = 0;
+  expect(responsePack(incident, now)).toContain("4 unknown");
+  incident.response.deliveryGroups.push({ ...group, group: " members " });
+  expect(validateIncident(incident).ok).toBe(false);
+});
