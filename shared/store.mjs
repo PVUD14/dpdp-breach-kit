@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 
 export class RequestError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -23,12 +23,19 @@ export function openEnvelope(key, context, value) {
 const digest = data => createHash("sha256").update(data).digest("hex");
 const recordContext = r => ["record-v1",r.tenant,r.id,r.revision,r.expires,r.held];
 
+function page(rows, limit, cursorKey) {
+  const more = rows.length > limit;
+  if (more) rows.pop();
+  return { rows, nextCursor: more ? String(rows.at(-1)[cursorKey]) : null };
+}
+
 export function openStore(path, key, retentionDays) {
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 36500) throw Error("Configure retentionDays between 1 and 36500.");
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA secure_delete=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS records(tenant TEXT, id TEXT, revision INTEGER, expires TEXT, held INTEGER, content BLOB NOT NULL, PRIMARY KEY(tenant,id));
     CREATE TABLE IF NOT EXISTS events(tenant TEXT, seq INTEGER, prior TEXT, content BLOB NOT NULL, PRIMARY KEY(tenant,seq));
+    CREATE TABLE IF NOT EXISTS retired_records(token BLOB PRIMARY KEY) WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS event_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT,'append only'); END;
     CREATE TRIGGER IF NOT EXISTS event_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'append only'); END;`);
   function transaction(run) {
@@ -36,7 +43,15 @@ export function openStore(path, key, retentionDays) {
     try { const result = run(); db.exec("COMMIT"); return result; }
     catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  const one = (tenant,id) => db.prepare("SELECT * FROM records WHERE tenant=? AND id=?").get(tenant,id);
+  const byId = db.prepare("SELECT * FROM records WHERE tenant=? AND id=?");
+  const one = (tenant,id) => byId.get(tenant,id);
+  const recordWindow = db.prepare("SELECT id,revision,expires,held FROM records WHERE tenant=? AND id>? ORDER BY id LIMIT ?");
+  const eventWindow = db.prepare("SELECT seq,prior,content FROM events WHERE tenant=? AND seq>? ORDER BY seq LIMIT ?");
+  const previousEvent = db.prepare("SELECT content FROM events WHERE tenant=? AND seq=?");
+  const retiredKey = createHmac("sha256", key).update("dpdp-retired-records-v1").digest();
+  const retiredToken = (tenant,id) => createHmac("sha256", retiredKey).update(JSON.stringify([tenant,id])).digest();
+  const retired = db.prepare("SELECT 1 FROM retired_records WHERE token=?");
+  const rememberPurge = db.prepare("INSERT INTO retired_records(token) VALUES(?)");
   const unpack = row => JSON.parse(openEnvelope(key, recordContext(row), row.content).toString("utf8"));
   const info = row => ({ id: row.id, revision: row.revision, expires: row.expires, held: Boolean(row.held) });
   function audit(tenant, principal, id, revision, action, evidence) {
@@ -46,16 +61,20 @@ export function openStore(path, key, retentionDays) {
     const bytes = seal(key,["audit-v1",tenant,seq,prior],Buffer.from(JSON.stringify(event)));
     db.prepare("INSERT INTO events VALUES (?,?,?,?)").run(tenant,seq,prior,bytes);
   }
-  function history(tenant) {
-    let prior = "", seq = 0;
-    return db.prepare("SELECT * FROM events WHERE tenant=? ORDER BY seq").all(tenant).map(row => {
+  function verifyEvents(tenant, rows, seq = 0, prior = "") {
+    return rows.map(row => {
       if (row.prior !== prior || row.seq !== ++seq) throw Error("Stored event chain failed verification.");
       const data = JSON.parse(openEnvelope(key,["audit-v1",tenant,seq,prior],row.content).toString("utf8"));
       prior = digest(row.content);
       return {seq,...data};
     });
   }
+  function history(tenant) {
+    return verifyEvents(tenant, db.prepare("SELECT seq,prior,content FROM events WHERE tenant=? ORDER BY seq").all(tenant));
+  }
   function verify() {
+    // Rebuild from the authenticated ledger on startup, including databases from earlier releases.
+    db.exec("DELETE FROM retired_records");
     for (const {tenant} of db.prepare("SELECT tenant FROM events UNION SELECT tenant FROM records").all()) {
       const latest = new Map();
       for (const event of history(tenant)) {
@@ -68,14 +87,27 @@ export function openStore(path, key, retentionDays) {
         if (!event || event.action === "purge" || event.revision !== row.revision) throw Error("Stored record does not match its history.");
         latest.delete(row.id);
       }
-      if ([...latest.values()].some(e => e.action !== "purge")) throw Error("A stored record is missing.");
-
+      for (const event of latest.values()) {
+        if (event.action !== "purge") throw Error("A stored record is missing.");
+        rememberPurge.run(retiredToken(tenant,event.id));
+      }
     }
   }
-  try { verify(); } catch (error) { db.close(); throw error; }
+  try { transaction(verify); } catch (error) { db.close(); throw error; }
   return {
     close: () => db.close(),
     list: tenant => db.prepare("SELECT id,revision,expires,held FROM records WHERE tenant=? ORDER BY id").all(tenant).map(info),
+    recordsPage(tenant, {after, limit}) {
+      const {rows, nextCursor} = page(recordWindow.all(tenant,after,limit + 1), limit, "id");
+      return { records:rows.map(info), nextCursor };
+    },
+    historyPage(tenant, {after, limit}) {
+      const {rows, nextCursor} = page(eventWindow.all(tenant,after,limit + 1), limit, "seq");
+      if (!rows.length) return { events:[], nextCursor };
+      const previous = after && previousEvent.get(tenant,after);
+      if (after && !previous) throw Error("Stored event chain failed verification.");
+      return { events:verifyEvents(tenant,rows,after,previous ? digest(previous.content) : ""), nextCursor };
+    },
     read(tenant,id) {
       const row = one(tenant,id);
       if (!row) throw new RequestError(404,"Record unavailable.");
@@ -87,7 +119,7 @@ export function openStore(path, key, retentionDays) {
         const tenant = principal.tenant, old = one(tenant,id);
         if (!old && operation !== "save") throw new RequestError(404,"Record unavailable.");
         if ((old?.revision ?? 0) !== expected) throw new RequestError(409,"Another reviewer changed this record. Reload before trying again.");
-        if (!old && history(tenant).some(e => e.id === id)) throw new RequestError(409,"This reference was previously retired.");
+        if (!old && retired.get(retiredToken(tenant,id))) throw new RequestError(409,"This reference was previously retired.");
         const before = old ? unpack(old) : null;
         if (before && operation === "save" && (before.format === "dpdp-privacy-workspace") !== (body.format === "dpdp-privacy-workspace"))
           throw new RequestError(409,"A revision must retain its record type.");
@@ -104,6 +136,7 @@ export function openStore(path, key, retentionDays) {
         } else if (operation === "purge") {
           if (old.held || Date.parse(old.expires) > Date.now()) throw new RequestError(409,"The record is held or its retention deadline is in the future.");
           db.prepare("DELETE FROM records WHERE tenant=? AND id=?").run(tenant,id);
+          rememberPurge.run(retiredToken(tenant,id));
           audit(tenant,principal,id,revision,operation,body.evidence); return {id,revision,purged:true};
         }
         const json = JSON.stringify(operation === "save" ? body : before);
