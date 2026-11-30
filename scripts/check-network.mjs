@@ -543,6 +543,28 @@ async function main() {
     for (let t = 0; t < 3000 && !fs.existsSync(portableRequestFile); t += 100) await sleep(100);
     const portableReq = JSON.parse(fs.readFileSync(portableRequestFile, "utf8"));
     check("individual withdrawal references original notice", portableReq.noticeId === publicNotice.noticeId && portableReq.action === "withdraw");
+    const erasureFixture = JSON.parse(fs.readFileSync(privacyFile, "utf8"));
+    const verifiedAt = new Date().toISOString();
+    const erasureCase = (id, service) => ({
+      request: { format:"dpdp-rights-request/1", id, kind:"erasure", subjectRef:"acct-one", service, details:"", nomineeRef:"", createdAt:verifiedAt },
+      receivedAt:verifiedAt, targetDays:null, events:[
+        {stage:"assigned",role:"Officer",evidence:"",response:"",at:verifiedAt},{stage:"verified",role:"Officer",evidence:"Check",response:"",at:verifiedAt}]
+    });
+    erasureFixture.rightsCases = [...(erasureFixture.rightsCases ?? []),erasureCase("qa-account","Accounts"),erasureCase("qa-other","Other service")];
+    const boundFile = path.join(work, "verified-scope-workspace.json"); fs.writeFileSync(boundFile, JSON.stringify(erasureFixture));
+    await chooseLocalFile('#privacy-operations input[aria-label="Privacy workspace backup"]',boundFile);
+    check("verified-erasure fixture loaded", await waitFor(`document.querySelector("#privacy-operations [role=status]").textContent === "Privacy workspace restored."`));
+    await clickButton("Retention and erasure");
+    await evaluate(`(() => {
+      const f=document.querySelector("#privacy-operations section form");
+      const get=l=>[...f.querySelectorAll("label")].find(x=>x.textContent.startsWith(l)).control;
+      const scope=get("Processing purpose");scope.selectedIndex=1;scope.dispatchEvent(new Event("change"));
+      const req=get("Verified erasure request");req.value="qa-other";req.dispatchEvent(new Event("change"));
+      get("Accountable role").value="Records";get("Retention rule and approval reference").value="Authority";get("Due time").value="2027-08-01T09:00:00"; f.requestSubmit();
+    })()`);
+    check("erasure rejects unrelated service and locks the verified subject", await evaluate(`document.querySelector("#privacy-operations [role=status]").textContent.includes("must match") && [...document.querySelector("#privacy-operations section form").querySelectorAll("label")].find(l=>l.textContent.startsWith("Scope or dataset")).control.readOnly`));
+    await evaluate(`(() => {const f=document.querySelector("#privacy-operations section form");const req=[...f.querySelectorAll("label")].find(x=>x.textContent.startsWith("Verified erasure request")).control; req.value="qa-account";req.dispatchEvent(new Event("change")); f.requestSubmit();})()`);
+    check("matching verified subject and service create a bound erasure job", await evaluate(`document.querySelector("#privacy-operations [role=status]").textContent.includes("Erasure job created")`));
     await clickButton("Return to breach guide");
     await evaluate(`document.querySelector('a[download="Breach-Guide-SOP.pdf"]').click()`);
     const guideFile = path.join(downloads, 'Breach-Guide-SOP.pdf');

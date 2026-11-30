@@ -1,5 +1,5 @@
 import { action, field, node, selectField, type PrivacyUI } from "./privacyWorkspace";
-import { activeHold, erasureStatus, erasureTargets, targetState, type ErasureEvent, type ErasureJob } from "../privacy/retention";
+import { bindErasureRequest, matchesService, activeHold, erasureStatus, erasureTargets, targetState, type ErasureEvent, type ErasureJob } from "../privacy/retention";
 import { localIstToIso } from "./model";
 
 export function retentionModule(section: HTMLElement, api: PrivacyUI) {
@@ -17,7 +17,7 @@ export function retentionModule(section: HTMLElement, api: PrivacyUI) {
     rule.value = row?.retention ?? ""; owner.value = row?.ownerRole ?? "";
     preview.textContent = row ? "Destinations: " + erasureTargets(row).join(", ") : "";
   });
-  request.addEventListener("change", () => { const item = requests.find(c => c.request.id === request.value); if (item) scope.value = item.request.subjectRef; });
+  request.addEventListener("change", () => { const item = requests.find(c => c.request.id === request.value); scope.readOnly = Boolean(item); if (item) scope.value = item.request.subjectRef; });
   for (const f of [purpose,scope,rule,owner,due]) f.required = true;
   const submit = node("button", "Create erasure job"); submit.type = "submit"; form.append(preview,submit); section.append(form);
   form.addEventListener("submit", e => {
@@ -26,9 +26,16 @@ export function retentionModule(section: HTMLElement, api: PrivacyUI) {
     if (!row || !dueAt) { api.say("Select a purpose and enter a valid due time."); return; }
     const job: ErasureJob = { id: crypto.randomUUID(), purposeId: row.id, requestId: request.value, scopeRef: scope.value.trim(),
       rule: rule.value.trim(), owner: owner.value.trim(), dueAt, createdAt: new Date().toISOString(), targets: erasureTargets(row), events: [] };
+    if (job.requestId) {
+      const origin = requests.find(c => c.request.id === job.requestId);
+      if (!origin) { api.say("Choose a verified erasure request."); return; }
+      try { job.binding = bindErasureRequest(origin, row, job.scopeRef, job.owner, job.rule, job.createdAt); }
+      catch (error) { api.say(error instanceof Error ? error.message : "Invalid request scope."); return; }
+    }
     if (api.write({...current,erasureJobs:[...(current.erasureJobs ?? []),job]})) api.say("Erasure job created.");
   });
   function log(job: ErasureJob, kind: ErasureEvent["kind"], target: string, by: string, reference: string) {
+    if (kind === "sent" && job.requestId && !job.binding) { api.say("Reconfirm the verified request scope before dispatch."); return; }
     const current = api.read(), event = { kind, target, role: by.trim(), reference: reference.trim(), at: new Date().toISOString() };
     const erasureJobs = (current.erasureJobs ?? []).map(j => j.id === job.id ? {...j,events:[...j.events,event]} : j);
     if (api.write({...current,erasureJobs})) api.say("Erasure event recorded.");
@@ -37,6 +44,23 @@ export function retentionModule(section: HTMLElement, api: PrivacyUI) {
     const card = node("details"), held = activeHold(job);
     card.dataset["record"] = job.id;
     card.append(node("summary", job.scopeRef + " · " + erasureStatus(job)), node("p", [job.id,job.rule,job.owner,job.dueAt].join(" • ")));
+    if (job.requestId && !job.binding) {
+      const source = state.rightsCases?.find(c => c.request.id === job.requestId);
+      const row = state.inventory.find(p => p.id === job.purposeId);
+      const ok = Boolean(source && row && source.request.subjectRef === job.scopeRef && matchesService(source.request.service, row) && job.targets.length === erasureTargets(row).length && job.targets.every(t => erasureTargets(row).includes(t)));
+      card.append(node("p", ok ? "Reconfirm the original verified request before sending new instructions."
+        : "Historical scope conflicts with the verified request. Review with the case owner before issuing any instructions."));
+      if (ok && source && row) {
+        const fields = node("fieldset"), role = field(fields,"Scope review role"), evidence = field(fields,"Scope review evidence");
+        fields.append(action("Confirm historical request scope", () => {
+          try {
+            const binding = bindErasureRequest(source,row,job.scopeRef,role.value,evidence.value,new Date().toISOString());
+            const now = api.read();
+            if (api.write({ ...now, erasureJobs: now.erasureJobs?.map(j => j.id === job.id ? { ...j, binding } : j) ?? [] })) api.say("Historical request scope confirmed.");
+          } catch (error) { api.say(error instanceof Error ? error.message : "Invalid request scope."); }
+        })); card.append(fields);
+      }
+    }
     const allConfirmed = job.targets.every(t => targetState(job,t) === "confirmed");
     if (held || !allConfirmed) {
       const controls = node("fieldset"); controls.append(node("legend","Hold and release"));
@@ -47,7 +71,7 @@ export function retentionModule(section: HTMLElement, api: PrivacyUI) {
     for (const target of job.targets) {
       const state = targetState(job,target), row = node("fieldset"); row.append(node("legend",target + " · " + state)); card.append(row);
       const actions: [ErasureEvent["kind"],string][] = state === "sent" ? [["confirmed","Record acknowledgement"],["failed","Record failed outcome"]] :
-        !held && state !== "confirmed" ? [["sent",state === "failed" ? "Record retry" : "Record dispatch"]] : [];
+        !held && (!job.requestId || job.binding) && state !== "confirmed" ? [["sent",state === "failed" ? "Record retry" : "Record dispatch"]] : [];
       if (actions.length) {
         const role = field(row,"Responsible role"), reference = field(row,"External dispatch or outcome evidence");
         for (const [kind,caption] of actions) row.append(action(caption, () => log(job,kind,target,role.value,reference.value)));

@@ -1,9 +1,26 @@
+import type { RightsCase } from "./rights";
 import { isText, objectWithKeys, type PrivacyWorkspace, type ProcessingPurpose } from "./model";
 import { parseIsoWithOffset } from "../core/time";
 
 export type ErasureTaskState = "sent" | "confirmed" | "failed";
 export interface ErasureEvent { kind: ErasureTaskState | "hold" | "release"; target: string; at: string; role: string; reference: string }
+export interface ErasureBinding { serviceId: string; serviceName: string; subjectRef: string; requestService: string; confirmedAt: string; role: string; evidence: string }
+
+export function matchesService(service: string, purpose: ProcessingPurpose): boolean {
+  const key = service.trim().toLowerCase();
+  return [purpose.serviceId, purpose.serviceName].some(s => s.trim().toLowerCase() === key);
+}
+
+export function bindErasureRequest(caseFile: RightsCase, purpose: ProcessingPurpose, scopeRef: string, role: string, evidence: string, at: string): ErasureBinding {
+  if (caseFile.request.kind !== "erasure" || !caseFile.events.some(e => e.stage === "verified")) throw Error("Verify the erasure request first.");
+  if (scopeRef !== caseFile.request.subjectRef || !matchesService(caseFile.request.service, purpose)) throw Error("The purpose service and subject must match the verified erasure request.");
+  if (!role.trim() || !evidence.trim() || !parseIsoWithOffset(at).ok) throw Error("Enter a verifying role, time and evidence reference for the scope.");
+  return { serviceId: purpose.serviceId, serviceName: purpose.serviceName, subjectRef: scopeRef,
+    requestService: caseFile.request.service, role: role.trim(), evidence: evidence.trim(), confirmedAt: at };
+}
+
 export interface ErasureJob {
+  binding?: ErasureBinding;
   id: string; purposeId: string; requestId: string; scopeRef: string; rule: string; createdAt: string;
   dueAt: string; owner: string; targets: string[]; events: ErasureEvent[];
 }
@@ -18,7 +35,7 @@ export function targetState(job: ErasureJob, target: string): ErasureTaskState |
 }
 export function erasureStatus(job: ErasureJob): string {
   const confirmed = job.targets.filter(t => targetState(job, t) === "confirmed").length;
-  return (activeHold(job) ? "On hold" : confirmed === job.targets.length ? "Complete" : confirmed ? "Partially confirmed" : "Open") +
+  return (job.requestId && !job.binding ? "Request scope requires reconfirmation" : activeHold(job) ? "On hold" : confirmed === job.targets.length ? "Complete" : confirmed ? "Partially confirmed" : "Open") +
     ` · ${confirmed}/${job.targets.length} confirmed`;
 }
 export function erasureTargets(purpose: ProcessingPurpose): string[] {
@@ -31,7 +48,7 @@ export function erasureIssue(data: unknown, inventory: readonly ProcessingPurpos
   if (!Array.isArray(data)) return "Erasure jobs must be an array.";
   const ids = new Set<string>(), scopes = new Set<string>();
   for (const raw of data) {
-    if (!objectWithKeys(raw, ["id","purposeId","requestId","scopeRef","rule","createdAt","dueAt","owner","targets","events"]) ||
+    if (!objectWithKeys(raw, ["id","purposeId","requestId","scopeRef","rule","createdAt","dueAt","owner","targets","events","binding"]) ||
         !["id","purposeId","scopeRef","rule","owner"].every(k => isText(raw[k])) || !isText(raw["requestId"],true) ||
         !timestamp(raw["createdAt"]) || !timestamp(raw["dueAt"]) || !Array.isArray(raw["events"]) ||
         !Array.isArray(raw["targets"]) || !raw["targets"].length || !raw["targets"].every(t => isText(t)) ||
@@ -40,6 +57,14 @@ export function erasureIssue(data: unknown, inventory: readonly ProcessingPurpos
     if (!inventory.some(p => p.id === job.purposeId)) return "The erasure job must reference a known processing purpose.";
     if (job.requestId && !rights?.some(item => item.request.id === job.requestId && item.request.kind === "erasure" &&
       item.events.some(event => event.stage === "verified"))) return "Link a verified erasure request.";
+    if (job.binding !== undefined) {
+      const b = job.binding, c = rights?.find(item => item.request.id === job.requestId);
+      if (!objectWithKeys(b, ["serviceId","serviceName","subjectRef","requestService","confirmedAt","role","evidence"]) ||
+        ![b.serviceId,b.serviceName,b.subjectRef,b.requestService,b.role,b.evidence].every(value => isText(value)) || !timestamp(b.confirmedAt) ||
+        !c || b.requestService !== c.request.service || b.subjectRef !== c.request.subjectRef || b.subjectRef !== job.scopeRef ||
+        ![b.serviceId,b.serviceName].some(value => value.trim().toLowerCase() === b.requestService.trim().toLowerCase()) ||
+        !inventory.some(p => p.id === job.purposeId && p.serviceId === b.serviceId)) return "Erasure scope does not match the verified request.";
+    }
     const scope = JSON.stringify([job.purposeId,job.requestId || job.scopeRef]);
     if (ids.has(job.id) || scopes.has(scope)) return "This purpose and request or scope already has an erasure job.";
     ids.add(job.id); scopes.add(scope);

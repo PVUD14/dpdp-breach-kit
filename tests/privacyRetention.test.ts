@@ -1,6 +1,7 @@
+import type { RightsCase } from "../src/privacy/rights";
 import { expect, it } from "vitest";
 import { emptyPrivacyWorkspace, parsePrivacyWorkspace, validatePrivacyWorkspace, type ProcessingPurpose } from "../src/privacy/model";
-import { activeHold, erasureStatus, erasureTargets, type ErasureJob, type ErasureEvent } from "../src/privacy/retention";
+import { bindErasureRequest, activeHold, erasureStatus, erasureTargets, type ErasureJob, type ErasureEvent } from "../src/privacy/retention";
 
 const purpose: ProcessingPurpose = { id:"p", serviceId:"s", serviceName:"Service", purpose:"Billing", ground:"consent", groundReference:"",
   categories:["address"], ownerRole:"Billing", systems:["Ledger"], processors:["Provider"], destinations:[], retention:"End of purpose" };
@@ -29,4 +30,19 @@ it("validates purpose and verified request references and retains old imports", 
   expect(parsePrivacyWorkspace(JSON.stringify(emptyPrivacyWorkspace())).erasureJobs).toBeUndefined();
   const item = job(); item.requestId = "unverified"; expect(validatePrivacyWorkspace(work(item))).toContain("verified erasure");
   item.requestId = ""; item.purposeId = "missing"; expect(validatePrivacyWorkspace(work(item))).toContain("known processing purpose");
+});
+
+it("binds a verified erasure request to the exact subject and matching service, preserving old jobs for reconciliation", () => {
+  const caseFile: RightsCase = { request: {format:"dpdp-rights-request/1",id:"req",kind:"erasure",subjectRef:"alice",service:"Service",
+    details:"",nomineeRef:"",createdAt:at}, receivedAt:at, targetDays:null, events:[
+      {stage:"assigned",role:"Intake",evidence:"",response:"",at}, {stage:"verified",role:"Officer",evidence:"Verified",response:"",at}] };
+  expect(() => bindErasureRequest(caseFile,purpose,"bob","Officer","Ticket",at)).toThrow("match");
+  expect(() => bindErasureRequest(caseFile,{...purpose,serviceId:"other",serviceName:"Other"},"alice","Officer","Ticket",at)).toThrow("match");
+  const item = { ...job(),requestId:"req",scopeRef:"alice" };
+  const historical = { ...work(item),rightsCases:[caseFile] };
+  expect(parsePrivacyWorkspace(JSON.stringify(historical)).erasureJobs?.[0]?.binding).toBeUndefined();
+  expect(erasureStatus(item)).toContain("requires reconfirmation");
+  const bound = {...item,binding:bindErasureRequest(caseFile,purpose,"alice","Officer","Ticket",at)};
+  expect(validatePrivacyWorkspace({ ...historical, erasureJobs:[bound] })).toBeNull();
+  expect(validatePrivacyWorkspace({ ...historical, erasureJobs:[{...bound,scopeRef:"bob"}] })).toContain("verified request");
 });

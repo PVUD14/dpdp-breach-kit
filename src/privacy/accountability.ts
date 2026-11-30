@@ -23,7 +23,7 @@ export function accountability(workspace: PrivacyWorkspace, incident: Incident |
     const state = targetState(job,target);
     if (state === "confirmed") continue;
     const item = { module: "Retention and erasure", id: job.id, title: target + " · " + job.scopeRef,
-      details: [activeHold(job) ? "On hold" : state, job.owner, "due " + job.dueAt].join(" · ") };
+      details: [job.requestId && !job.binding ? "Request scope requires reconfirmation" : activeHold(job) ? "On hold" : state, job.owner, "due " + job.dueAt].join(" · ") };
     erasures.push(item);
     if (target.startsWith("Processor: ")) processors.push(item);
   }
