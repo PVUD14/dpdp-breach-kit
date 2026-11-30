@@ -65,7 +65,9 @@ export function mountWorkspace(root: HTMLElement, api: {
   guidedSlot.hidden = true;
   let lastExport: string | null = null;
   let dirty = false;
+  let revision = 0;
   function markDirty() {
+    revision++;
     dirty = true;
     backup.textContent = `Unexported changes. ${lastExport ? `Last export requested: ${lastExport}. ` : ""}Export a backup before closing.`;
   }
@@ -326,5 +328,5 @@ export function mountWorkspace(root: HTMLElement, api: {
   }
   return { render, renderDetails, markDirty, exported, guidedSlot, clockSlot,
     setGuided: (value: boolean) => { guided = value; guidedSlot.hidden = !value; },
-    dirty: () => dirty, reset: () => { lastExport = null; dirty = false; backup.textContent = "Changes stay in memory. Export a backup before closing."; } };
+    revision: () => revision, dirty: () => dirty, reset: () => { revision++; lastExport = null; dirty = false; backup.textContent = "Changes stay in memory. Export a backup before closing."; } };
 }

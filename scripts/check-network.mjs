@@ -360,6 +360,28 @@ async function main() {
     const responseFile = path.join(downloads, 'INC-RESPONSE-CHECK.incident.json');
     for (let t = 0; t < 3000 && !fs.existsSync(responseFile); t += 100) await sleep(100);
     check('version 2 backup preserves actions and clock basis', fs.existsSync(responseFile) && (() => { const data = JSON.parse(fs.readFileSync(responseFile, 'utf8')); return data.schemaVersion === 2 && data.response.basis === 'fiduciary' && data.response.actions[0]?.description === 'Confirm affected data'; })());
+    await evaluate(`(() => {
+      const id = document.getElementById("f-incidentId"); id.value = "LARGE-RECOVERY"; id.dispatchEvent(new Event("input",{bubbles:true}));
+      const notes = document.getElementById("f-response-reviewNote"); notes.value = "अ".repeat(340000); notes.dispatchEvent(new Event("change",{bubbles:true}));
+    })()`);
+    await clickButton("Save to file");
+    const largeFile = path.join(downloads,"LARGE-RECOVERY.incident.json");
+    for (let t = 0; t < 5000 && !fs.existsSync(largeFile); t += 100) await sleep(100);
+    check("large UTF-8 backup is exported with recoverable content", fs.existsSync(largeFile) && fs.statSync(largeFile).size > 1000000);
+    if (fs.existsSync(largeFile)) {
+      const stillDirty = () => evaluate(`(() => { const e = new Event("beforeunload",{cancelable:true}); window.dispatchEvent(e); return e.defaultPrevented; })()`);
+      check("unconfirmed large download keeps the incident dirty", await stillDirty());
+      await evaluate(`(() => { const notes = document.getElementById("f-response-reviewNote"); notes.value = "Local edits"; notes.dispatchEvent(new Event("change",{bubbles:true})); })()`);
+      const { result:{root} } = await s("DOM.getDocument",{});
+      const { result:{nodeId} } = await s("DOM.querySelector",{nodeId:root.nodeId,selector:"#import-file"});
+      await s("DOM.setFileInputFiles",{nodeId,files:[largeFile]});
+      check("standard import stops for explicit large-file recovery",await waitFor(`document.querySelector(".status").textContent.includes("Recover this backup") && document.getElementById("f-response-reviewNote").value === "Local edits"`));
+      await evaluate("window.confirm = () => false"); await clickButton("Recover this backup");
+      check("declining recovery preserves edits",await evaluate(`document.getElementById("f-response-reviewNote").value === "Local edits"`));
+      await evaluate("window.confirm = () => true"); await clickButton("Recover this backup");
+      check("trusted recovery restores every Unicode character",await waitFor(`document.getElementById("f-response-reviewNote").value === "अ".repeat(340000)`));
+      check("saved record is clean after recovery",!(await stillDirty()));
+    }
     await clickButton('Start a new incident');
     await evaluate(`(() => { const f = document.getElementById('f-description-nature'); f.value = 'Synthetic guided incident'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     for (let step = 1; step < 6; step++) await clickButton('Continue');

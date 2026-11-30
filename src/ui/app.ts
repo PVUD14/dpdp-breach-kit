@@ -20,6 +20,7 @@ import {
   formToIncident,
   incidentToForm,
   labelForPath,
+  MAX_IMPORT_BYTES,
   parseIncidentFile,
   progressOf,
   type Basis,
@@ -903,18 +904,26 @@ export function mountApp(root: HTMLElement): void {
     }
     const { filename, text } = exportIncident(state.incident);
     saveFile(filename, text, "application/json");
-    workspace.exported();
-    say(`Saved ${filename} to your computer. Use "Open a saved file" to continue later.`);
+    if (new Blob([text]).size > MAX_IMPORT_BYTES) {
+      workspace.markDirty();
+      say("Large backup download requested. Confirm the file was saved by choosing it in Open a saved file and selecting Recover this backup.");
+    } else {
+      workspace.exported();
+      say(`Download requested for ${filename}. Check your downloads before closing.`);
+    }
   });
 
-  importInput.addEventListener("change", () => {
-    const file = importInput.files?.[0];
-    importInput.value = "";
-    if (!file) return;
-    if (file.size > 1_000_000) { say("This file is too large (over 1 MB)."); return; }
+  let importAttempt = 0;
+  async function openBackup(file: File, attempt: number, mode: "standard" | "trusted-recovery") {
     if (workspace.dirty() && !window.confirm("Replace the current incident? Export first if you want to keep unexported changes.")) return;
-    file.text().then((text) => {
-      const r = parseIncidentFile(text, file.size);
+    const revision = workspace.revision();
+    try {
+      const text = await file.text();
+      if (attempt !== importAttempt || revision !== workspace.revision()) {
+        if (attempt === importAttempt) say("The incident changed while the backup was opening. Select the file again.");
+        return;
+      }
+      const r = parseIncidentFile(text, file.size, mode);
       if (!r.ok) {
         say(`Couldn't open this file. It may not be a file saved from this page, or it was changed. Details: ${r.errors.slice(0, 5).join("; ")}${r.errors.length > 5 ? ` (+${r.errors.length - 5} more)` : ""}`);
         return;
@@ -930,7 +939,22 @@ export function mountApp(root: HTMLElement): void {
       renderForm();
       recompute(true);
       say(`Opened ${file.name}.${r.incident.schemaVersion === 1 ? " Upgraded to version 2 in memory; your original file is unchanged. Export to save response tracking." : ""}`);
-    }, () => say("Couldn't read that file."));
+    } catch { say("Couldn't read that file. Your current incident is still open."); }
+  }
+
+  importInput.addEventListener("change", () => {
+    const file = importInput.files?.[0];
+    importInput.value = "";
+    const attempt = ++importAttempt;
+    if (!file) return;
+    if (file.size <= MAX_IMPORT_BYTES) { void openBackup(file, attempt, "standard"); return; }
+    say("Standard import is limited to 1 MB. Recover this larger file only if you recognise it as your own exported incident backup.");
+    const recover = el("button", { type: "button", class: "secondary" }, "Recover this backup");
+    recover.addEventListener("click", () => {
+      if (attempt !== importAttempt || !window.confirm(`Read and validate this trusted backup (${file.size.toLocaleString()} bytes)? Large files use additional memory.`)) return;
+      void openBackup(file, attempt, "trusted-recovery");
+    });
+    status.append(recover);
   });
 
   resetButton.addEventListener("click", () => {

@@ -551,8 +551,8 @@ export type ImportResult = { ok: true; incident: Incident } | { ok: false; error
  * validateIncident, including own keys named like Object.prototype members ("__proto__",
  * "constructor", "toString"), because it checks field names with own-property semantics.
  */
-export function parseIncidentFile(text: string, byteLength: number): ImportResult {
-  if (byteLength > MAX_IMPORT_BYTES) return { ok: false, errors: ["This file is too large (over 1 MB)."] };
+export function parseIncidentFile(text: string, byteLength: number, mode: "standard" | "trusted-recovery" = "standard"): ImportResult {
+  if (mode === "standard" && (byteLength > MAX_IMPORT_BYTES || new TextEncoder().encode(text).byteLength > MAX_IMPORT_BYTES)) return { ok: false, errors: ["This file is too large (over 1 MB)."] };
   let data: unknown;
   try {
     data = JSON.parse(text);

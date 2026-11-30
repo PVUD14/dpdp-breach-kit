@@ -359,3 +359,18 @@ describe("draft tabs", () => {
     expect(tabs.every((t) => t.ambiguities.length > 0)).toBe(true);
   });
 });
+
+it("uses the UTF-8 byte boundary for standard imports and requires explicit recovery mode for larger originals", () => {
+  const input = fullIncident();
+  const start = JSON.stringify(input);
+  const pad = MAX_IMPORT_BYTES - new TextEncoder().encode(start).length;
+  input.incidentId += "é".repeat(Math.floor(pad / 2)) + "a".repeat(pad % 2);
+  const exact = JSON.stringify(input);
+  expect(new TextEncoder().encode(exact).length).toBe(MAX_IMPORT_BYTES);
+  expect(parseIncidentFile(exact, exact.length).ok).toBe(true);
+  input.incidentId += "é";
+  const oversized = JSON.stringify(input);
+  expect(parseIncidentFile(oversized, oversized.length).ok).toBe(false);
+  expect(parseIncidentFile(oversized, new TextEncoder().encode(oversized).length, "trusted-recovery")).toEqual({ ok:true, incident:input });
+  expect(parseIncidentFile(JSON.stringify({...input, injectedField:true}), MAX_IMPORT_BYTES + 1, "trusted-recovery").ok).toBe(false);
+});
