@@ -276,7 +276,7 @@ export function mountApp(root: HTMLElement): void {
   root.querySelector(".app-footer")!.prepend(openPrivacy);
   const leavePrivacy = () => { privacyRoot.hidden = true; root.hidden = false; openPrivacy.focus(); };
   const incidentCategories = () => (state.form.values["dataCategories"] ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  mountPrivacyWorkspace(privacyRoot, { leave: leavePrivacy, categories: incidentCategories, download: saveFile,
+  mountPrivacyWorkspace(privacyRoot, { incident: () => hasSession ? state.incident : null, leave: leavePrivacy, categories: incidentCategories, download: saveFile,
     apply: (purpose, confirmed) => {
       leavePrivacy();
       if (!hasSession) startIncident(null);

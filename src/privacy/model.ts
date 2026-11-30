@@ -1,3 +1,4 @@
+import { validateSafeguards, type Safeguards } from "./safeguards";
 import { erasureIssue, type ErasureJob } from "./retention";
 import { rightsCasesIssue, type RightsCase } from "./rights";
 import { validateConsent, type ConsentRecords } from "./consent";
@@ -22,6 +23,7 @@ export interface PrivacyWorkspace {
   format: "dpdp-privacy-workspace";
   version: 1;
   inventory: ProcessingPurpose[];
+  safeguards?: Safeguards;
   consent?: ConsentRecords;
   rightsCases?: RightsCase[];
   erasureJobs?: ErasureJob[];
@@ -47,7 +49,7 @@ function isList(value: unknown): value is string[] {
 }
 
 export function validatePrivacyWorkspace(raw: unknown): string | null {
-  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases", "erasureJobs"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
+  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases", "erasureJobs", "safeguards"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
       !Array.isArray(raw["inventory"])) return "Choose a supported privacy workspace backup.";
   const ids = new Set<string>();
   const serviceNames = new Map<string, string>();
@@ -65,7 +67,8 @@ export function validatePrivacyWorkspace(raw: unknown): string | null {
     ids.add(id); serviceNames.set(serviceId, name);
   }
   const consentIssue = raw["consent"] === undefined ? null : validateConsent(raw["consent"], raw["inventory"] as ProcessingPurpose[]);
-  return consentIssue ?? rightsCasesIssue(raw["rightsCases"]) ?? erasureIssue(raw["erasureJobs"], raw["inventory"] as ProcessingPurpose[], raw["rightsCases"] as RightsCase[] | undefined);
+  const safeguardsIssue = raw["safeguards"] === undefined ? null : validateSafeguards(raw["safeguards"], raw["inventory"] as ProcessingPurpose[]);
+  return consentIssue ?? safeguardsIssue ?? rightsCasesIssue(raw["rightsCases"]) ?? erasureIssue(raw["erasureJobs"], raw["inventory"] as ProcessingPurpose[], raw["rightsCases"] as RightsCase[] | undefined);
 }
 
 export function parsePrivacyWorkspace(text: string): PrivacyWorkspace {

@@ -477,6 +477,15 @@ async function main() {
       f.requestSubmit();
     })()`);
     check("retention creates a scoped erasure job", await waitFor(`document.querySelector("#privacy-operations section").textContent.includes("Fictional receipts · Open · 0/1 confirmed")`));
+    await clickButton("Safeguards and processors");
+    await evaluate(`(() => {
+      const form = document.querySelector("#privacy-operations section form");
+      for (const [label, value] of [["Safeguard or control","Restore drill"],["Accountable role","Operations"],["Operational or contractual responsibility","Review test evidence"]]) {
+        [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = value;
+      }
+      form.requestSubmit();
+    })()`);
+    check("safeguard shows scope and review status", await evaluate(`document.querySelector("#privacy-operations section details summary").textContent.includes("Restore drill")`));
     await clickButton("Export privacy workspace");
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);

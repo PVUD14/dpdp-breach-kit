@@ -1,3 +1,5 @@
+import type { Incident } from "../core/types";
+import { safeguardsModule } from "./privacySafeguards";
 import { retentionModule } from "./privacyRetention";
 import { rightsModule } from "./privacyRights";
 import { consentModule } from "./privacyConsent";
@@ -32,6 +34,7 @@ export interface PrivacyUI {
 }
 
 interface IncidentBridge {
+  incident(): Incident | null;
   categories(): string[];
   apply(purpose: ProcessingPurpose, checked: string[]): void;
   leave(): void;
@@ -108,6 +111,7 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
   }};
   const modules: [string, (host: HTMLElement) => void][] = [
     ["Processing inventory", host => inventoryModule(host, api, bridge)],
+    ["Safeguards and processors", host => safeguardsModule(host, api, bridge.incident)],
     ["Retention and erasure", host => retentionModule(host, api)],
     ["Rights and grievances", host => rightsModule(host, api, bridge.download)],
     ["Purpose notices and consent", host => consentModule(host, api, bridge.download)],
