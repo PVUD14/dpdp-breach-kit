@@ -1,3 +1,4 @@
+import { erasureIssue, type ErasureJob } from "./retention";
 import { rightsCasesIssue, type RightsCase } from "./rights";
 import { validateConsent, type ConsentRecords } from "./consent";
 export type ProcessingGround = "pending" | "consent" | "legitimate_use";
@@ -23,6 +24,7 @@ export interface PrivacyWorkspace {
   inventory: ProcessingPurpose[];
   consent?: ConsentRecords;
   rightsCases?: RightsCase[];
+  erasureJobs?: ErasureJob[];
 }
 
 export const maxWorkspaceBytes = 1_000_000;
@@ -45,7 +47,7 @@ function isList(value: unknown): value is string[] {
 }
 
 export function validatePrivacyWorkspace(raw: unknown): string | null {
-  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
+  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases", "erasureJobs"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
       !Array.isArray(raw["inventory"])) return "Choose a supported privacy workspace backup.";
   const ids = new Set<string>();
   const serviceNames = new Map<string, string>();
@@ -63,7 +65,7 @@ export function validatePrivacyWorkspace(raw: unknown): string | null {
     ids.add(id); serviceNames.set(serviceId, name);
   }
   const consentIssue = raw["consent"] === undefined ? null : validateConsent(raw["consent"], raw["inventory"] as ProcessingPurpose[]);
-  return consentIssue ?? rightsCasesIssue(raw["rightsCases"]);
+  return consentIssue ?? rightsCasesIssue(raw["rightsCases"]) ?? erasureIssue(raw["erasureJobs"], raw["inventory"] as ProcessingPurpose[], raw["rightsCases"] as RightsCase[] | undefined);
 }
 
 export function parsePrivacyWorkspace(text: string): PrivacyWorkspace {

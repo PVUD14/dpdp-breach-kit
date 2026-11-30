@@ -467,6 +467,16 @@ async function main() {
       await s("DOM.setFileInputFiles", { nodeId, files: [path.join(downloads, reqFile)] });
       check("rights intake creates a received case", await waitFor(`document.querySelector("#privacy-operations section").textContent.includes("access • " + ${JSON.stringify(reqFile.split(".")[0])} + " • received")`));
     }
+    await clickButton("Retention and erasure");
+    await evaluate(`(() => {
+      const f = document.querySelector("#privacy-operations section form");
+      const control = label => [...f.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control;
+      const p = control("Processing purpose"); p.selectedIndex = 1; p.dispatchEvent(new Event("change"));
+      control("Scope or dataset").value = "Fictional receipts"; control("Retention rule").value = "Practice review";
+      control("Accountable role").value = "Records team"; control("Due time").value = "2027-05-31T10:00";
+      f.requestSubmit();
+    })()`);
+    check("retention creates a scoped erasure job", await waitFor(`document.querySelector("#privacy-operations section").textContent.includes("Fictional receipts · Open · 0/1 confirmed")`));
     await clickButton("Export privacy workspace");
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);
