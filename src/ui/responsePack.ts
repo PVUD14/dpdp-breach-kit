@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { actionRecord, closureSummary } from "../core/closure";
 import { vendorSummary } from "../core/vendor";
 import { communicationsText } from "../core/communications";
@@ -12,7 +13,7 @@ export function responsePack(incident: Incident, now: string): string {
   const deadline = deadlinePanel(incident, r.basis, now);
   const progress = progressOf(incident);
   return ["DRAFT RESPONSE PACK — HUMAN REVIEW REQUIRED", r.practice ? "FICTIONAL PRACTICE — DO NOT SEND" : "Incident preparation record",
-    `Incident: ${incident.incidentId}`, `Generated: ${now}`, `File schema: ${incident.schemaVersion}; application: 0.2.0`,
+    `Incident: ${incident.incidentId}`, `Generated: ${now}`, `File schema: ${incident.schemaVersion}; application: ${version}`,
     "", "INTERNAL SUMMARY", `What happened: ${incident.description.nature ?? "[NOT PROVIDED]"}`,
     `Affected people (estimate): ${incident.affectedPrincipals.estimatedTotal ?? "[NOT PROVIDED]"}`,
     `Data categories: ${incident.dataCategories.join(", ") || "[NOT PROVIDED]"}`,

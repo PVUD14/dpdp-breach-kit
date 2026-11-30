@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { expect, it } from "vitest";
 import { baseIncident } from "./fixtures";
 import { computeBoardReportDeadline } from "../src/core/deadline";
@@ -51,6 +52,7 @@ it("reconstructs a fictional vendor incident through correction, retries and clo
   if (!reloaded.ok) throw Error(reloaded.errors.join(" "));
   expect(reloaded.incident.response).toEqual(r);
   const pack = responsePack(reloaded.incident, time("18"));
+  expect(pack).toContain(`File schema: 2; application: ${version}`);
   for (const phrase of ["vendor-1", "vendor-2", "90 delivered", "96 delivered", "106 attempts", "4 unresolved failures",
     original.wording, "Billing export scope confirmed.", "ack-original", "request-2", "review-2", "closed by Incident lead"]) {
     expect(pack).toContain(phrase);

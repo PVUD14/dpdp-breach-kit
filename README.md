@@ -6,6 +6,18 @@ A free, open-source guide for people who need a place to start after a possible 
 incident. Answer six plain-language questions, identify what is still unknown, and download
 a summary for your manager or privacy reviewer. No account or paid service is needed.
 
+## Using the version-2 application
+
+Start a fictional incident from the home screen, or select **Open privacy operations** to work with your organisation’s processing inventory. The incident file and privacy workspace have separate backups. Individuals can open a public purpose notice in a fresh workspace to prepare a consent request. Share individual notices and replies through your organisation’s verified channel.
+
+| Workspace | Work you can do |
+| --- | --- |
+| Breach response | Import processor updates, track delivery groups and retries, approve notice wording, link Board filings to acknowledgements, verify corrective actions, and close or reopen a case. |
+| Privacy operations | Maintain the service and purpose inventory, issue notices, handle consent withdrawals, respond to rights requests and grievances, track erasure across processors, review safeguards and conditional obligations, and open outstanding work from the accountability dashboard. |
+| Operator integrations | Use the TSI connector for a single-purpose withdrawal and confirmed provider receipt. Teams can run the separate mutual-TLS service for encrypted shared records and recovery. |
+
+For a release exercise, work through the [fictional incident walkthrough](docs/VERSION-2-WALKTHROUGH.md). For operator configuration, see the [TSI adapter guide](docs/TSI-CONNECTOR.md) and [shared service guide](shared/README.md). Independent legal, fluent-language, novice-user, and assistive-technology reviews remain open.
+
 ## Start here
 
 - **Browser demo (pending first deployment):** [Breach Guide on GitHub Pages](https://pvud14.github.io/dpdp-breach-kit/).
@@ -80,7 +92,7 @@ a terminal in a folder where you want to keep the project. The commands do not r
 particular drive or folder name:
 
 ```sh
-git clone https://github.com/PVUD14/dpdp-breach-kit.git
+git clone --branch version-2 https://github.com/PVUD14/dpdp-breach-kit.git
 cd dpdp-breach-kit
 npm ci
 npm run build      # library into dist/, intake page into dist/app/
