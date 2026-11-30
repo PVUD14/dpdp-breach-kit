@@ -6,6 +6,7 @@ export interface DeliveryGroup {
   language: string;
   channel: string;
   at: string;
+  firstSentAt?: string;
   targeted: number;
   retries: number;
   delivered: number;

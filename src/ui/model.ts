@@ -746,9 +746,10 @@ export function elapsedPanel(incident: Incident, basis: Basis, nowIso: string): 
         value:
           e.status === "sent"
             ? `Sent ${friendlyDuration(e.elapsedMs)} after you found out`
+            : e.status === "sent_time_unknown" ? "Delivery recorded. First dispatch time unknown."
             : `Not sent yet — ${friendlyDuration(e.elapsedMs)} so far`,
       })),
-      { label: "People told so far", value: `${p.notified} of ${p.identified ?? "unknown"}` },
+      { label: "People told so far", value: p.notified === null ? "Reconcile overlapping delivery sources" : `${p.notified} of ${p.identified ?? "unknown"}` },
     ],
     notes: notesOf(t.interpretation),
   };

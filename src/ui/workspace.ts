@@ -1,3 +1,5 @@
+import { recordDelivery } from "../core/communications";
+import { communicationPanel } from "./communications";
 import { deliveryOutcome } from "../core/delivery";
 import type { Incident } from "../core/types";
 import { responseAssessment, type ResponseState } from "../core/response";
@@ -115,6 +117,7 @@ export function mountWorkspace(root: HTMLElement, api: {
     }
     const group = input("Group label", "text", true), version = input("Notice version"), language = input("Language");
     const channel = input("Channel"), at = input("Last delivery update (IST)", "datetime-local", true);
+    const firstSent = input("First dispatch (IST, if known)", "datetime-local");
     const targeted = input("People initially sent to", "number", true), retries = input("Additional attempts", "number", true);
     const delivered = input("People with confirmed delivery", "number", true), failed = input("People with unresolved failures", "number", true);
     const reference = input("External evidence reference");
@@ -123,6 +126,7 @@ export function mountWorkspace(root: HTMLElement, api: {
       const row = selection.value === "" ? undefined : rows[Number(selection.value)];
       group.value = row?.group ?? ""; version.value = row?.version ?? ""; language.value = row?.language ?? "";
       channel.value = row?.channel ?? ""; at.value = isoToLocalIst(row?.at ?? practiceNow(r));
+      firstSent.value = row?.firstSentAt ? isoToLocalIst(row.firstSentAt) : "";
       targeted.value = String(row?.targeted ?? ""); retries.value = String(row?.retries ?? 0);
       delivered.value = String(row?.delivered ?? 0); failed.value = String(row?.failed ?? 0); reference.value = row?.reference ?? "";
     }
@@ -140,10 +144,13 @@ export function mountWorkspace(root: HTMLElement, api: {
           delivered.valueAsNumber + failed.valueAsNumber > targeted.valueAsNumber) {
         api.say("Check the timestamp and counts. Delivered plus failed must fit within the group."); return;
       }
-      rows[index] = { group: name, version: version.value.trim(), language: language.value.trim(), channel: channel.value.trim(),
+      const firstSentAt = firstSent.value ? localIstToIso(firstSent.value) : null;
+      if (firstSent.value && (!firstSentAt || Date.parse(firstSentAt) > Date.parse(timestamp))) {
+        api.say("First dispatch must be at or before the last delivery update."); firstSent.focus(); return;
+      }
+      recordDelivery(r, index, { ...(firstSentAt ? { firstSentAt } : {}), group: name, version: version.value.trim(), language: language.value.trim(), channel: channel.value.trim(),
         at: timestamp, targeted: targeted.valueAsNumber, retries: retries.valueAsNumber, delivered: delivered.valueAsNumber,
-        failed: failed.valueAsNumber, reference: reference.value.trim() };
-      r.deliveryGroups = rows;
+        failed: failed.valueAsNumber, reference: reference.value.trim() }, practiceNow(r));
       change("Saved delivery group: " + name); renderDetails(); api.say("Delivery group saved.");
     });
     const list = node("ul");
@@ -198,7 +205,12 @@ export function mountWorkspace(root: HTMLElement, api: {
     const history = node("details", "", { class: "response-history" }); history.append(node("summary", `Activity / evidence log (${r.history.length})`));
     const log = node("ol"); for (const item of r.history) log.append(node("li", `${item.at}: ${item.description}`)); history.append(log);
     details.replaceChildren(node("h2", "Response decisions and actions"), node("p", "Use counts, role names and general descriptions. Review entries and activity history are self-reported."), fields,
-      review, deliveryRegister(r), node("h3", "Action register"), tasks, node("label", "Next action or evidence reference", { for: description.id }), description,
+      review, deliveryRegister(r), communicationPanel(r, api.incident, practiceNow(r), message => {
+        change(message); renderDetails();
+        const panel = document.querySelector<HTMLDetailsElement>("#communications-record");
+        if (panel) { panel.open = true; panel.querySelector("summary")?.focus(); }
+        api.say(message);
+      }, api.say), node("h3", "Action register"), tasks, node("label", "Next action or evidence reference", { for: description.id }), description,
       node("label", "Owner role (no personal name)", { for: owner.id }), owner, add, history);
   }
   function render() {
@@ -265,10 +277,11 @@ export function mountWorkspace(root: HTMLElement, api: {
     const timeline = node("ol");
     const events = [{ at: incident.description.occurredAt, label: "Incident occurred" }, { at: incident.awareness.fiduciaryAwareAt, label: "Organisation became aware" },
       { at: r.discoveredAt, label: "First discovered" }, { at: r.containmentStartedAt, label: "Containment started" }, { at: r.preparationStartedAt, label: "Response preparation started" },
-      { at: incident.awareness.processorAwareAt, label: "Vendor became aware" }, ...incident.noticesSent.map(n => ({ at: n.sentAt, label: [n.kind + " sent (recorded)", n.kind === "board_initial" ? r.initialBoardReference : n.kind === "board_detailed" ? r.detailedBoardReference : ""].filter(Boolean).join(" — ") })),
+      { at: incident.awareness.processorAwareAt, label: "Vendor became aware" }, ...incident.noticesSent.map(n => ({ at: n.sentAt, label: n.kind + " sent (recorded)" })),
       { at: incident.extension.requestedAt, label: "Written extension requested" },
       { at: incident.extension.grantedUntil, label: "Extended deadline granted by Board" },
       ...(r.deliveryGroups ?? []).map(row => ({ at: row.at, label: deliveryOutcome(row) })),
+      ...(r.correspondence ?? []).map(c => ({ at: c.at, label: [c.kind, c.reference, r.dispatches?.find(d => d.id === c.dispatchId)?.reference].filter(Boolean).join(" — ") })),
       ...r.history.map(h => ({ at: h.at, label: h.description }))].filter(e => e.at !== null).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
     for (const e of events) timeline.append(node("li", `${e.at} — ${e.label}`));
     const timelineDetails = node("details"); timelineDetails.append(node("summary", "Incident timeline"), timeline);

@@ -286,6 +286,14 @@ async function main() {
     })()`);
     check("reviewer saves aggregate outcomes with distinct retry counts", await evaluate(
       `document.querySelector(".response-details").textContent.includes("100 targeted | 106 attempts | 96 delivered | 4 unresolved failures | 0 unknown")`));
+    await evaluate(`(() => {
+      const form = document.querySelector("#communications-record form");
+      const value = (label, v) => { [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = v; };
+      value("Version label", "EX-1"); value("Reviewed language", "English"); value("Reviewing role", "Privacy reviewer");
+      value("Exact wording", "Fictional reviewed wording"); form.requestSubmit();
+    })()`);
+    check("approved wording is retained in communication history", await evaluate(
+      `document.querySelector("#communications-record pre").textContent.includes("Fictional reviewed wording")`));
     await setResponse('f-response-containment', 'contained');
     await setResponse('f-response-accessActive', 'yes');
     check('contradictory containment is surfaced', await evaluate(`document.querySelector('.response-dashboard').textContent.includes('unauthorised access is still active')`));

@@ -6,7 +6,7 @@ import type { Incident, InstantView, IsoDateTime, NoticeKind } from "./types";
 export interface WithoutDelayEntry {
   requirementId: "BR-DP-01" | "BR-BD-01";
   noticeKind: NoticeKind;
-  status: "not_sent" | "sent";
+  status: "not_sent" | "sent" | "sent_time_unknown";
   /** First notice of this kind, if any. */
   firstSentAt: InstantView | null;
   /** Awareness → first notice if sent, otherwise awareness → now. */
@@ -18,7 +18,7 @@ export interface WithoutDelayEntry {
 
 export interface PrincipalCoverage {
   requirementIds: ["BR-DP-01", "BR-DP-04"];
-  notified: number;
+  notified: number | null;
   identified: number | null;
   estimatedTotal: number | null;
   noRegisteredChannel: number | null;
@@ -60,6 +60,7 @@ export function trackWithoutDelay(
     ),
   );
 
+  const groups = incident.response?.deliveryGroups ?? [];
   const entries: WithoutDelayEntry[] = [];
   const awareMs = deadline.awareAt?.epochMs;
   if (awareMs !== undefined) {
@@ -71,12 +72,13 @@ export function trackWithoutDelay(
       const first = incident.noticesSent
         .filter((n) => n.kind === spec.noticeKind)
         .map((n) => toEpochMs(n.sentAt))
+        .concat(spec.noticeKind === "dp_intimation" ? groups.flatMap(g => g.firstSentAt ? [toEpochMs(g.firstSentAt)] : []) : [])
         .sort((a, b) => a - b)[0];
       const elapsedMs = (first ?? nowMs) - awareMs;
       entries.push({
         requirementId: spec.requirementId,
         noticeKind: spec.noticeKind,
-        status: first === undefined ? "not_sent" : "sent",
+        status: first !== undefined ? "sent" : spec.noticeKind === "dp_intimation" && groups.length ? "sent_time_unknown" : "not_sent",
         firstSentAt: first === undefined ? null : view(first),
         elapsedMs,
         elapsed: formatDuration(elapsedMs),
@@ -86,9 +88,9 @@ export function trackWithoutDelay(
   }
 
   const ap = incident.affectedPrincipals;
-  const notified = incident.noticesSent
-    .filter((n) => n.kind === "dp_intimation")
-    .reduce((sum, n) => sum + (n.recipientCount ?? 0), 0);
+  const batches = incident.noticesSent.filter(n => n.kind === "dp_intimation");
+  const notified = groups.length && batches.length ? null : groups.length ? groups.reduce((sum, row) => sum + row.delivered, 0)
+    : batches.reduce((sum, n) => sum + (n.recipientCount ?? 0), 0);
 
   notes.push(
     interpretation(
@@ -131,7 +133,7 @@ export function trackWithoutDelay(
   }
 
   const effective = deadline.effectiveDeadline;
-  const dpIncomplete = ap.identified === null || notified < ap.identified;
+  const dpIncomplete = ap.identified === null || notified === null || notified < ap.identified;
   if (effective && nowMs >= effective.epochMs && dpIncomplete) {
     notes.push(
       interpretation(

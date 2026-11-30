@@ -1667,3 +1667,5 @@ fieldset.card:focus-within {
   .mode-switcher { width: 100%; }
   .mode-switcher button { flex: 1; font-size: 0.8rem; padding: 9px; }
 }
+
+.communications-history { white-space: pre-wrap; overflow-wrap: anywhere; }

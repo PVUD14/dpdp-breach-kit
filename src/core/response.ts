@@ -1,3 +1,4 @@
+import type { Correspondence, DeliveryRevision, Dispatch, ReviewedNotice } from "./communications";
 import { deliveryEvidence } from "./delivery";
 import type { DeliveryGroup } from "./delivery";
 import type { Incident } from "./types";
@@ -14,6 +15,10 @@ export interface ResponseAction {
   updatedAt: string;
 }
 export interface ResponseState {
+  noticeVersions?: ReviewedNotice[];
+  dispatches?: Dispatch[];
+  correspondence?: Correspondence[];
+  deliveryRevisions?: DeliveryRevision[];
   deliveryGroups?: DeliveryGroup[];
   initialBoardReference?: string;
   detailedBoardReference?: string;

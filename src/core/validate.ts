@@ -1,3 +1,4 @@
+import { correspondenceIssues } from "./communications";
 import schema from "./incident.schema.json";
 import schemaV2 from "./incident.v2.schema.json";
 import { parseIsoWithOffset } from "./time";
@@ -127,6 +128,10 @@ export function validateIncident(input: unknown): ValidationResult {
         errors.push("Delivery outcomes must fit within the targeted group and attempt counts must be safe integers.");
       }
     }
+  }
+  if (!errors.length) {
+    const response = (input as Incident).response;
+    if (response) errors.push(...correspondenceIssues(response));
   }
   return errors.length === 0 ? { ok: true, incident: input as Incident } : { ok: false, errors };
 }
