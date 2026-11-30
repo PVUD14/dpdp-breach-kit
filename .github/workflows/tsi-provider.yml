@@ -1,0 +1,39 @@
+name: TSI provider contract
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/tsi-withdrawal.mjs'
+      - 'scripts/tsi-provider-smoke/**'
+      - '.github/workflows/tsi-provider.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  connector:
+    name: Withdraw and verify against TSI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the adapter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Check out the upstream provider
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tsi-coop/tsi-dpdp-cms
+          ref: 705321b6b075df747f0866f0361d313d9a3bb5b8
+          path: tsi-provider
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+
+      - name: Build an isolated provider and test the CLI
+        run: bash scripts/tsi-provider-smoke/run.sh "$GITHUB_WORKSPACE/tsi-provider"
