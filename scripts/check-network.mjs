@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP_DIR = path.join(ROOT, "dist", "app");
 const BASE_PATH = process.env.CHECK_BASE_PATH ?? "";
+const measureLoad = process.argv.includes("--measure-load");
 if (BASE_PATH && !/^\/[a-zA-Z0-9_-]+$/.test(BASE_PATH)) throw new Error("CHECK_BASE_PATH must be a single /repository-name prefix.");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -75,6 +76,7 @@ async function main() {
       res.end();
       return;
     }
+    if (measureLoad) res.setHeader("Cache-Control", file.endsWith(".html") ? "no-store" : "public, max-age=3600");
     res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   });
@@ -160,6 +162,11 @@ async function main() {
   const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), detail });
 
   try {
+    if (measureLoad) {
+      const { measureBrowser } = await import("./measure-browser.mjs");
+      await measureBrowser(send, `${origin}${BASE_PATH}/index.html`, version.Browser);
+      return 0;
+    }
     const { result: { targetId } } = await send("Target.createTarget", { url: "about:blank" });
     const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
     const s = (method, params) => send(method, params, sessionId);
@@ -213,7 +220,7 @@ async function main() {
     check('recovery focuses the validation errors', await evaluate(`document.activeElement.classList.contains('errors') && !document.querySelector('main').hidden`));
     await evaluate(`(() => { const field = document.getElementById('f-incidentId'); field.value = 'INC-CHECK-1'; field.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     check("user input rendered as text, not markup", await evaluate(
-      `document.querySelectorAll("img").length === 1 && document.querySelector("img.brand-logo")?.getAttribute("src") === "./brand/breach-guide-logo.png" && !document.querySelector("img[onerror]") && document.querySelector("pre.draft")?.textContent.includes("<img src=x onerror=alert(1)>")`,
+      `document.querySelectorAll("img").length === 1 && document.querySelector("img.brand-logo")?.getAttribute("src") === "./brand/breach-guide-logo-216.png" && !document.querySelector("img[onerror]") && document.querySelector("pre.draft")?.textContent.includes("<img src=x onerror=alert(1)>")`,
     ));
 
     await evaluate(`(() => { const b = document.getElementById("basis"); b.value = "fiduciary"; b.dispatchEvent(new Event("change")); })()`);
@@ -408,8 +415,8 @@ async function main() {
     await clickButton('Reveal next update');
     check('practice update receives focus for reading', await evaluate(`document.activeElement.id === 'practice-current-update'`));
     check('practice reveals one additional inject', await evaluate(`document.querySelectorAll('.response-practice li').length === 2`));
-    check('practice drafts are clearly labelled', await evaluate(`document.querySelector('.draft').textContent.includes('FICTIONAL PRACTICE')`));
     await clickButton('Open full incident form');
+    check('practice drafts are clearly labelled', await evaluate(`!document.querySelector("main").hidden && document.querySelector('.draft').textContent.includes('FICTIONAL PRACTICE')`));
     await clickButton('Save to file');
     const practiceName = await evaluate(`document.getElementById('f-incidentId').value + '.incident.json'`);
     const practiceFile = path.join(downloads, practiceName);
@@ -606,6 +613,27 @@ async function main() {
     const guideFile = path.join(downloads, 'Breach-Guide-SOP.pdf');
     for (let t = 0; t < 5000 && !fs.existsSync(guideFile); t += 100) await sleep(100);
     check('public PDF downloads from the served path', fs.existsSync(guideFile) && fs.readFileSync(guideFile).subarray(0, 5).toString() === '%PDF-');
+    const reviewedEdits = await evaluate(`(() => {
+      const button = name => [...document.querySelectorAll("button")].find(b => b.textContent === name).click();
+      const change = (id, value, event) => { const field = document.getElementById(id); field.value = value; field.dispatchEvent(new Event(event, { bubbles: true })); };
+      const dirty = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      button("Open privacy operations"); button("Export privacy workspace"); button("Return to breach guide");
+      button("Start a new incident"); button("Open full incident form");
+      change("f-response-reviewerRole", "Exercise reviewer", "change"); change("f-response-reviewNote", "Exercise evidence", "change");
+      const edits = [
+        () => change("f-description-nature", "Fictional record", "input"),
+        () => document.querySelector("#f-classification-eventTypes input").click(),
+        () => { button("+ Add exemption"); button("Remove exemption 1"); },
+        () => { button("Your next steps"); button("Review my answers"); for (let i=0; i<4; i++) button("Continue"); change("wizard-containment", "contained", "change"); button("Open full incident form"); },
+      ];
+      return edits.map(edit => {
+        button("Record review of current answers"); button("Save to file");
+        const wasReviewed = !dirty() && document.querySelector(".response-dashboard").textContent.includes("Review recorded for current answers");
+        edit();
+        return wasReviewed && dirty() && document.querySelector(".response-dashboard").textContent.includes("Human review pending");
+      });
+    })()`);
+    ["text", "checkbox", "repeat row", "guided containment"].forEach((field, i) => check(field + " edit invalidates a saved review", reviewedEdits[i]));
     if (process.env.CAPTURE_RESPONSE_UI === '1') {
       await s('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelector('.response-dashboard').scrollIntoView({block:'start'})`);
@@ -625,7 +653,7 @@ async function main() {
       url.startsWith(`${origin}/`) || url.startsWith("blob:") || url.startsWith("data:");
     const foreign = requests.filter((u) => !allowed(u));
     check("no request outside the page's own origin", foreign.length === 0, foreign.join(", "));
-    const unexpectedServer = serverLog.filter((l) => !/^GET \/(index\.html|assets\/[\w.-]+|favicon\.ico|brand\/breach-guide-logo\.png|guide\/Breach-Guide-SOP\.pdf)$/.test(BASE_PATH ? l.replace(`GET ${BASE_PATH}/`, "GET /") : l));
+    const unexpectedServer = serverLog.filter((l) => !/^GET \/(index\.html|assets\/[\w.-]+|favicon\.ico|brand\/breach-guide-logo-216\.png|guide\/Breach-Guide-SOP\.pdf)$/.test(BASE_PATH ? l.replace(`GET ${BASE_PATH}/`, "GET /") : l));
     check("server saw only page assets", unexpectedServer.length === 0, unexpectedServer.join(", "));
 
     const logs = events.filter((e) => e.sessionId === sessionId);

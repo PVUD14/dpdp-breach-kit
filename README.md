@@ -18,6 +18,8 @@ Start a fictional incident from the home screen, or select **Open privacy operat
 
 For a release exercise, work through the [fictional incident walkthrough](docs/VERSION-2-WALKTHROUGH.md). For operator configuration, see the [TSI adapter guide](docs/TSI-CONNECTOR.md) and [shared service guide](shared/README.md). Independent legal, fluent-language, novice-user, and assistive-technology reviews remain open.
 
+The shared service includes a [versioned workspace API](shared/README.md#workspace-api) for records, revision-checked updates and audit history. The [performance report](docs/PERFORMANCE.md) describes the load tests and how to reproduce them.
+
 ## Start here
 
 - **Browser demo (pending first deployment):** [Breach Guide on GitHub Pages](https://pvud14.github.io/dpdp-breach-kit/).

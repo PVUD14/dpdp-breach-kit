@@ -140,7 +140,7 @@ export function mountApp(root: HTMLElement): void {
         el(
           "div",
           { class: "brand" },
-          el("img", { class: "brand-logo", src: "./brand/breach-guide-logo.png", alt: "", width: "1347", height: "1553" }),
+          el("img", { class: "brand-logo", src: "./brand/breach-guide-logo-216.png", alt: "", width: "216", height: "249" }),
           el(
             "div",
             {},
@@ -275,7 +275,11 @@ export function mountApp(root: HTMLElement): void {
   privacyRoot.hidden = true; root.after(privacyRoot);
   const openPrivacy = el("button", { type: "button", class: "secondary" }, "Open privacy operations");
   root.querySelector(".app-header-inner")!.append(openPrivacy);
-  const leavePrivacy = () => { privacyRoot.hidden = true; root.hidden = false; openPrivacy.focus(); };
+  const leavePrivacy = () => {
+    privacyRoot.hidden = true; root.hidden = false;
+    if (!mainContent.hidden) renderTimePanels();
+    openPrivacy.focus();
+  };
   const incidentCategories = () => (state.form.values["dataCategories"] ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   mountPrivacyWorkspace(privacyRoot, { openDelivery: group => {
     leavePrivacy(); setReviewer(true);
@@ -310,10 +314,12 @@ export function mountApp(root: HTMLElement): void {
   reviewerMode.addEventListener("click", () => setReviewer(true));
   modes.append(simpleMode, reviewerMode);
   root.querySelector(".page")!.insertBefore(modes, workspaceRoot);
-  function setReviewer(value: boolean): void {
-    reviewer = value; wizardStep = -1; renderForm(); recompute();
-    if (value && !state.incident) errorsBox.focus();
-    else document.getElementById(value ? "response-overview-title" : "beginner-overview-title")?.focus();
+  function setReviewer(value: boolean, focusTarget: HTMLElement | null = null): void {
+    reviewer = value; wizardStep = -1; renderForm();
+    if (value && !workspaceRoot.querySelector(".response-details")?.firstChild) workspace.renderDetails();
+    recompute();
+    const target = focusTarget ?? (value && !state.incident ? errorsBox : document.getElementById(value ? "response-overview-title" : "beginner-overview-title"));
+    target?.focus();
   }
   function updateMode(): void {
     const started = hasSession;
@@ -324,8 +330,6 @@ export function mountApp(root: HTMLElement): void {
     simpleMode.setAttribute("aria-pressed", String(!reviewer)); reviewerMode.setAttribute("aria-pressed", String(reviewer));
   }
   workspace.clockSlot.append(root.querySelector(".basis-card")!, deadlineBox, elapsedBox);
-  formEl.addEventListener("input", () => { state.form.response!.reviewedAt = null; workspace.markDirty(); workspace.render(); });
-  formEl.addEventListener("change", () => { state.form.response!.reviewedAt = null; workspace.markDirty(); workspace.render(); });
 
   // ------------------------------------------------------------ form rendering
 
@@ -492,6 +496,7 @@ export function mountApp(root: HTMLElement): void {
     if (wizardStep >= 0) workspace.guidedSlot.append(formEl);
     else formColumn.append(formEl);
     updateMode();
+    if (!hasSession) { formEl.replaceChildren(); return; }
     if (wizardStep >= 0) {
       const heading = el("h2", { id: "wizard-heading", tabindex: "-1" }, wizardTitles[wizardStep]!);
       const explanations = ["Choose the closest description. You don't need to know the technical cause.",
@@ -540,7 +545,7 @@ export function mountApp(root: HTMLElement): void {
       back.addEventListener("click", () => { wizardStep--; renderForm(); document.getElementById("wizard-heading")?.focus(); });
       const next = el("button", { type: "button", class: "primary" }, wizardStep === 5 ? "See my response plan" : "Continue");
       const full = el("button", { type: "button", class: "ghost reviewer-shortcut" }, "Open full incident form");
-      full.addEventListener("click", () => { reviewer = true; wizardStep = -1; renderForm(); workspace.renderDetails(); workspace.render(); document.getElementById("form-title")?.focus(); });
+      full.addEventListener("click", () => setReviewer(true, document.getElementById("form-title")));
       next.addEventListener("click", () => {
         const validation = formToIncident(state.form);
         if (validation.errors.length) { recompute(); say("Correct the highlighted answer before continuing."); errorsBox.scrollIntoView({ block: "center" }); return; }
@@ -774,7 +779,6 @@ export function mountApp(root: HTMLElement): void {
     state.tabChanged = state.activeTab !== i;
     state.activeTab = i;
     renderDrafts();
-    workspace.render();
     document.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)?.focus();
   }
 
@@ -828,7 +832,7 @@ export function mountApp(root: HTMLElement): void {
 
   function recompute(preserveReview = false): void {
     updateMode();
-    const answers = JSON.stringify([state.form.values, state.form.sets, state.form.none, state.form.rows]);
+    const answers = JSON.stringify([state.form.values, state.form.sets, state.form.none, state.form.rows, state.form.response!.containment]);
     if (!preserveReview && previousAnswers && answers !== previousAnswers) {
       state.form.response!.reviewedAt = null;
       workspace.markDirty();
@@ -855,17 +859,27 @@ export function mountApp(root: HTMLElement): void {
           }),
         ),
       );
-      placeholderPanel(checklistBox, "checklist", "Is this a data breach?", "shield");
     } else {
       errorsBox.replaceChildren();
-      const vm = checklistPanel(state.incident!);
+    }
+    workspace.render();
+    if (mainContent.hidden) {
+      for (const panel of [checklistBox, deadlineBox, elapsedBox, draftsBox]) {
+        panel.replaceChildren();
+        delete panel.dataset["shape"];
+      }
+      return;
+    }
+    if (state.incident) {
+      const vm = checklistPanel(state.incident);
       const statusIcon: IconName = vm.tone === "warn" ? "alert" : vm.tone === "ok" ? "check" : "help";
       renderPanel(checklistBox, "checklist", vm, { icon: statusIcon });
+    } else {
+      placeholderPanel(checklistBox, "checklist", "Is this a data breach?", "shield");
     }
     renderProgress();
     renderTimePanels();
     renderDrafts();
-    workspace.render();
   }
 
   function renderProgress(): void {
@@ -935,8 +949,8 @@ export function mountApp(root: HTMLElement): void {
       state.basis = state.form.response.basis; basisSelect.value = state.basis; wizardStep = -1;
       workspace.reset();
       if (r.incident.schemaVersion === 1) workspace.markDirty();
-      workspace.renderDetails();
       renderForm();
+      workspace.renderDetails();
       recompute(true);
       say(`Opened ${file.name}.${r.incident.schemaVersion === 1 ? " Upgraded to version 2 in memory; your original file is unchanged. Export to save response tracking." : ""}`);
     } catch { say("Couldn't read that file. Your current incident is still open."); }
@@ -977,5 +991,7 @@ export function mountApp(root: HTMLElement): void {
   renderForm();
   workspace.renderDetails();
   recompute();
-  setInterval(renderTimePanels, 1000);
+  setInterval(() => {
+    if (!mainContent.hidden && !root.hidden && !document.hidden) renderTimePanels();
+  }, 1000);
 }

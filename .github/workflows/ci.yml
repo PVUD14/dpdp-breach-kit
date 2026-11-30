@@ -45,6 +45,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Exercise the shared API with virtual users
+        run: npm run perf:api
+
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
@@ -94,6 +97,10 @@ jobs:
           CHROME_NO_SANDBOX: "1"
           CHECK_BASE_PATH: /dpdp-breach-kit
         run: node scripts/check-network.mjs
+      - name: Measure cold loads, warm loads and concurrent browser journeys
+        env:
+          CHROME_NO_SANDBOX: "1"
+        run: npm run perf:browser
 
   secret-scan:
     name: Secret scan

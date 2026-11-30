@@ -15,7 +15,7 @@ describe("public release packaging", () => {
   });
 
   it("links public assets with portable relative paths and explains its status", () => {
-    expect(app).toContain('./brand/breach-guide-logo.png');
+    expect(app).toContain('./brand/breach-guide-logo-216.png');
     expect(app).toContain('./guide/Breach-Guide-SOP.pdf');
     expect(app).toContain('not a government service');
   });

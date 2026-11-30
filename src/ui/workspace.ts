@@ -167,6 +167,7 @@ export function mountWorkspace(root: HTMLElement, api: {
     panel.append(list, editor); return panel;
   }
   function renderDetails() {
+    if (!api.isReviewer()) { details.replaceChildren(); return; }
     const r = api.response();
     const unknown: [string, string][] = [["unknown", "Not sure yet"], ["yes", "Yes"], ["no", "No"]];
     const fields = node("div", "", { class: "fields" });
@@ -237,7 +238,7 @@ export function mountWorkspace(root: HTMLElement, api: {
     const r = api.response(); const incident = api.incident();
     launcher.hidden = api.hasSession();
     backup.hidden = !api.hasSession();
-    const history = details.querySelector(".response-history");
+    const history = api.isReviewer() && details.querySelector(".response-history");
     if (history) {
       const entries = node("ol");
       for (const item of r.history) entries.append(node("li", `${item.at}: ${item.description}`));
@@ -263,11 +264,16 @@ export function mountWorkspace(root: HTMLElement, api: {
     dashboard.hidden = !incident || guided || !api.isReviewer();
     clockSlot.hidden = !incident || guided || !api.isReviewer();
     beginner.hidden = !api.hasSession() || guided || api.isReviewer();
+    if (beginner.hidden && dashboard.hidden) return;
     if (!incident) {
       beginner.replaceChildren(node("h2", "One answer needs checking", { id: "beginner-overview-title", tabindex: "-1" }),
         node("p", "A value in the detailed record is incomplete or invalid. Your answers are still here. Return to the reviewer view to correct it."), button("Return to the answer", api.openReviewer));
       return;
     }
+    if (beginner.hidden) renderReviewer(incident, r);
+    else renderBeginner(incident);
+  }
+  function renderBeginner(incident: Incident) {
     const steps = node("ol", "", { class: "next-step-cards" });
     for (const [index, step] of beginnerSteps(incident).entries()) {
       const item = node("li");
@@ -287,11 +293,14 @@ export function mountWorkspace(root: HTMLElement, api: {
     const reviewerLink = node("details", "", { class: "reviewer-explainer" });
     reviewerLink.append(node("summary", "Helping someone with the legal or technical review?"), node("p", "The reviewer view includes the full record, timing assumptions, draft notices and action register. DPDP is India's Digital Personal Data Protection law. Your reviewer checks whether it applies to this incident."), button("Open reviewer view", api.openReviewer));
     beginner.append(reviewerLink);
+  }
+  function renderReviewer(incident: Incident, r: ResponseState) {
     const assessment = responseAssessment(incident, practiceNow(r));
     const progress = progressOf(incident);
     const missing = node("ul");
-    for (let i = 0; i < assessment.missing.length; i++) missing.append(node("li"));
-    [...missing.children].forEach((li, i) => li.append(button("Provide: " + labelForPath(assessment.missing[i]!), () => api.focus(assessment.missing[i]!))));
+    for (const path of assessment.missing) {
+      const item = node("li"); item.append(button("Provide: " + labelForPath(path), () => api.focus(path))); missing.append(item);
+    }
     const issues = node("ul"); for (const issue of assessment.issues) { const li = node("li"); li.append(button(issue.message, () => api.focus(issue.path))); issues.append(li); }
     const questions = node("ul"); for (const q of assessment.reviewQuestions) questions.append(node("li", q));
     const timeline = node("ol");
@@ -328,5 +337,9 @@ export function mountWorkspace(root: HTMLElement, api: {
   }
   return { render, renderDetails, markDirty, exported, guidedSlot, clockSlot,
     setGuided: (value: boolean) => { guided = value; guidedSlot.hidden = !value; },
-    revision: () => revision, dirty: () => dirty, reset: () => { revision++; lastExport = null; dirty = false; backup.textContent = "Changes stay in memory. Export a backup before closing."; } };
+    revision: () => revision, dirty: () => dirty, reset: () => {
+      revision++; lastExport = null; dirty = false;
+      for (const panel of [practice, beginner, dashboard, details]) panel.replaceChildren();
+      backup.textContent = "Changes stay in memory. Export a backup before closing.";
+    } };
 }
