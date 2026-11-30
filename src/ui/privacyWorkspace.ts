@@ -1,3 +1,4 @@
+import { rightsModule } from "./privacyRights";
 import { consentModule } from "./privacyConsent";
 import { emptyPrivacyWorkspace, inventoryPrefill, maxWorkspaceBytes, parsePrivacyWorkspace, validatePrivacyWorkspace,
   type PrivacyWorkspace, type ProcessingGround, type ProcessingPurpose } from "../privacy/model";
@@ -106,6 +107,7 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
   }};
   const modules: [string, (host: HTMLElement) => void][] = [
     ["Processing inventory", host => inventoryModule(host, api, bridge)],
+    ["Rights and grievances", host => rightsModule(host, api, bridge.download)],
     ["Purpose notices and consent", host => consentModule(host, api, bridge.download)],
   ];
   const navigation = node("nav"); navigation.setAttribute("aria-label", "Privacy operations modules");

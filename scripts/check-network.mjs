@@ -452,6 +452,21 @@ async function main() {
       form.requestSubmit();
     })()`);
     check("published purpose notice can be previewed by an individual", await evaluate(`[...document.querySelectorAll("#privacy-operations pre")].some(el => el.textContent === "Fictional purpose notice")`));
+    await clickButton("Rights and grievances");
+    await evaluate(`(() => {
+      const form = document.querySelector("#privacy-operations section form");
+      const set = (label, value) => { [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = value; };
+      set("Account reference","test-ref"); set("Organisation and service","Demo service"); form.requestSubmit();
+    })()`);
+    for (let t = 0; t < 4000 && !fs.readdirSync(downloads).some(n => n.endsWith(".rights-request.json")); t += 100) await sleep(100);
+    const reqFile = fs.readdirSync(downloads).find(n => n.endsWith(".rights-request.json"));
+    check("individual can prepare a rights request", Boolean(reqFile));
+    if (reqFile) {
+      const { result: { root } } = await s("DOM.getDocument", {});
+      const { result: { nodeId } } = await s("DOM.querySelector", { nodeId: root.nodeId, selector: "#privacy-operations section fieldset input[type=file]" });
+      await s("DOM.setFileInputFiles", { nodeId, files: [path.join(downloads, reqFile)] });
+      check("rights intake creates a received case", await waitFor(`document.querySelector("#privacy-operations section").textContent.includes("access • " + ${JSON.stringify(reqFile.split(".")[0])} + " • received")`));
+    }
     await clickButton("Export privacy workspace");
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);
