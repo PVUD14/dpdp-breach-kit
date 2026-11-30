@@ -422,6 +422,22 @@ async function main() {
     }
     const unreached = await evaluate(`window.__focusTargets.filter((e, i) => !${JSON.stringify([...reached])}.includes(i)).map(e => e.id || e.textContent.slice(0, 80))`);
     check('all visible controls are reachable by keyboard', reached.size === focusableCount, unreached.join(', '));
+    await clickButton("Open privacy operations");
+    await evaluate(`(() => {
+      const host = document.getElementById("privacy-operations");
+      const f = host.querySelector("form");
+      const set = (label, value) => { [...f.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = value; };
+      set("Service ID", "svc"); set("Service name", "Accounts"); set("Purpose of processing", "Deliver receipts");
+      set("Personal data categories", "Synthetic category"); f.requestSubmit();
+      const picker = host.querySelector("form select"); picker.selectedIndex = 1; picker.dispatchEvent(new Event("change"));
+    })()`);
+    await clickButton("Preview incident prefill");
+    check("inventory prefill requires confirmation", await evaluate(
+      `!document.querySelector("#privacy-operations fieldset input[type=checkbox]").checked && !document.getElementById("f-dataCategories").value.includes("Synthetic category")`));
+    await evaluate(`document.querySelector("#privacy-operations fieldset input[type=checkbox]").click()`);
+    await clickButton("Apply confirmed categories");
+    check("confirmed inventory facts append to the open incident", await evaluate(
+      `document.getElementById("privacy-operations").hidden && document.getElementById("f-dataCategories").value.includes("Synthetic category")`));
     check('timer panels are not live regions', await evaluate(`!document.querySelector('[aria-labelledby=deadline-title]').closest('[aria-live]') && !document.querySelector('[aria-labelledby=elapsed-title]').closest('[aria-live]')`));
     await clickButton('Start over');
     check('explicit reset returns to the start screen', await evaluate(`document.querySelector('#app').dataset.view === 'landing' && !document.querySelector('.response-launch').hidden && document.querySelector('main').hidden`));

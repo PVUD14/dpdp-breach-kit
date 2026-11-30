@@ -1669,3 +1669,14 @@ fieldset.card:focus-within {
 }
 
 .communications-history { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.privacy-workspace { box-sizing: border-box; max-width: 65rem; margin: 2rem auto; padding: 1rem 1.5rem 3rem; }
+.privacy-workspace[hidden] { display: none; }
+.privacy-workspace section { margin-block-start: 1.25rem; }
+.privacy-workspace form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: 1rem; margin-block: 1rem; }
+.privacy-workspace label { display: block; }
+.privacy-workspace form input, .privacy-workspace form select, .privacy-workspace textarea { box-sizing: border-box; display: block; width: 100%; margin-block-start: .25rem; }
+.privacy-workspace form button { align-self: end; }
+.privacy-workspace button { margin-inline-end: .5rem; margin-block-end: .5rem; }
+.privacy-workspace fieldset:empty { display: none; }
+.privacy-workspace fieldset { margin-block: 1rem; }

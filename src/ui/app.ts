@@ -1,3 +1,4 @@
+import { mountPrivacyWorkspace } from "./privacyWorkspace";
 /**
  * DOM layer for the intake page. All content is set with textContent / attributes; no
  * innerHTML, eval, network, storage or cookies. State lives in memory only.
@@ -238,16 +239,7 @@ export function mountApp(root: HTMLElement): void {
   const mainContent = root.querySelector("main")!;
   const formColumn = root.querySelector(".form-column")!;
   mainContent.hidden = true;
-  const workspace = mountWorkspace(workspaceRoot, {
-    incident: () => state.incident,
-    response: () => state.form.response!,
-    changed: () => { state.basis = state.form.response!.basis; basisSelect.value = state.basis; recompute(); },
-    open: () => importInput.click(), save: saveFile, say,
-    isReviewer: () => reviewer,
-    hasSession: () => hasSession,
-    editAnswers: () => { reviewer = false; wizardStep = 0; renderForm(); workspace.render(); document.getElementById("wizard-heading")?.focus(); },
-    openReviewer: () => setReviewer(true),
-    start: practice => {
+  function startIncident(practice: ReturnType<typeof emptyResponse>["practice"]) {
       if (workspace.dirty() && !window.confirm("Start over? Unexported answers will be lost. Cancel to export first.")) return;
       hasSession = true;
       state.form = emptyFormState(); state.form.response = emptyResponse(); state.form.response.practice = practice;
@@ -258,7 +250,17 @@ export function mountApp(root: HTMLElement): void {
       state.basis = ""; basisSelect.value = ""; wizardStep = 0; reviewer = false; workspace.reset(); workspace.markDirty();
       renderForm(); workspace.renderDetails(); recompute();
       document.getElementById("wizard-heading")?.focus();
-    },
+  }
+  const workspace = mountWorkspace(workspaceRoot, {
+    incident: () => state.incident,
+    response: () => state.form.response!,
+    changed: () => { state.basis = state.form.response!.basis; basisSelect.value = state.basis; recompute(); },
+    open: () => importInput.click(), save: saveFile, say,
+    isReviewer: () => reviewer,
+    hasSession: () => hasSession,
+    editAnswers: () => { reviewer = false; wizardStep = 0; renderForm(); workspace.render(); document.getElementById("wizard-heading")?.focus(); },
+    openReviewer: () => setReviewer(true),
+    start: startIncident,
     focus: path => {
       wizardStep = -1; reviewer = true; renderForm();
       const aliases: Record<string, string> = { "classification.compromises": "classification.compromises.confidentiality" };
@@ -267,6 +269,30 @@ export function mountApp(root: HTMLElement): void {
         formEl.querySelector<HTMLElement>(path.startsWith("noticesSent") ? ".row input, .row select" : "fieldset input");
       target?.focus(); target?.scrollIntoView({ block: "center" });
     }
+  });
+  const privacyRoot = el("section", { id: "privacy-operations", "aria-label": "Privacy operations" });
+  privacyRoot.hidden = true; root.after(privacyRoot);
+  const openPrivacy = el("button", { type: "button", class: "secondary" }, "Open privacy operations");
+  root.querySelector(".app-footer")!.prepend(openPrivacy);
+  const leavePrivacy = () => { privacyRoot.hidden = true; root.hidden = false; openPrivacy.focus(); };
+  const incidentCategories = () => (state.form.values["dataCategories"] ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  mountPrivacyWorkspace(privacyRoot, { leave: leavePrivacy, categories: incidentCategories, download: saveFile,
+    apply: (purpose, confirmed) => {
+      leavePrivacy();
+      if (!hasSession) startIncident(null);
+      if (!hasSession) return;
+      const existing = incidentCategories();
+      const known = new Set(existing.map(x => x.toLowerCase()));
+      state.form.values["dataCategories"] = [...existing, ...confirmed.filter(v => !known.has(v.toLowerCase()))].join("\n");
+      const response = state.form.response!;
+      response.reviewedAt = null;
+      response.history.push({ at: practiceNow(response), description: "Confirmed inventory categories from " + purpose.serviceName + " / " + purpose.id });
+      workspace.markDirty(); renderForm(); workspace.renderDetails(); recompute();
+      say("Confirmed categories added to the incident.");
+    }
+  });
+  openPrivacy.addEventListener("click", () => {
+    root.hidden = true; privacyRoot.hidden = false; privacyRoot.querySelector("h1")?.focus();
   });
   const modes = el("nav", { class: "mode-switcher", "aria-label": "Choose your workspace" });
   const simpleMode = el("button", { type: "button" }, "Your next steps");
