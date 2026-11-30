@@ -490,14 +490,27 @@ async function main() {
       const set = (label, value) => { [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = value; };
       set("Account reference","test-ref"); set("Organisation and service","Demo service"); form.requestSubmit();
     })()`);
-    for (let t = 0; t < 4000 && !fs.readdirSync(downloads).some(n => n.endsWith(".rights-request.json")); t += 100) await sleep(100);
-    const reqFile = fs.readdirSync(downloads).find(n => n.endsWith(".rights-request.json"));
-    check("individual can prepare a rights request", Boolean(reqFile));
-    if (reqFile) {
+    let requestDownload;
+    for (let t = 0; t < 8000 && !requestDownload; t += 100) {
+      const filename = fs.readdirSync(downloads).find(n => n.endsWith(".rights-request.json"));
+      if (filename) {
+        try {
+          const filepath = path.join(downloads, filename);
+          const request = JSON.parse(fs.readFileSync(filepath, "utf8"));
+          if (request.format === "dpdp-rights-request/1" && request.kind === "access" && request.id) {
+            requestDownload = { filepath, id: request.id };
+          }
+        } catch { /* The browser can create the filename before finishing the download. */ }
+      }
+      if (!requestDownload) await sleep(100);
+    }
+    check("individual can prepare a rights request", Boolean(requestDownload));
+    if (requestDownload) {
       const { result: { root } } = await s("DOM.getDocument", {});
       const { result: { nodeId } } = await s("DOM.querySelector", { nodeId: root.nodeId, selector: "#privacy-operations section fieldset input[type=file]" });
-      await s("DOM.setFileInputFiles", { nodeId, files: [path.join(downloads, reqFile)] });
-      check("rights intake creates a received case", await waitFor(`document.querySelector("#privacy-operations section").textContent.includes("access • " + ${JSON.stringify(reqFile.split(".")[0])} + " • received")`));
+      await s("DOM.setFileInputFiles", { nodeId, files: [requestDownload.filepath] });
+      const received = await waitFor(`[...document.querySelectorAll("#privacy-operations details[data-record]")].some(el => el.dataset.record === ${JSON.stringify(requestDownload.id)} && el.querySelector("summary")?.textContent.endsWith("received"))`, 8000);
+      check("rights intake creates a received case", received, received ? "" : await evaluate(`document.querySelector("#privacy-operations [role=status]")?.textContent`));
     }
     await clickButton("Retention and erasure");
     await evaluate(`(() => {
