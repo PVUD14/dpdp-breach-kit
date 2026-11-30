@@ -529,9 +529,9 @@ async function main() {
     await chooseLocalFile("#public-purpose-file", publicFile);
     check("fresh workspace shows exact public wording", await waitFor(`document.querySelector("#public-purpose-file").closest("form").querySelector("pre").textContent.includes("Fictional purpose notice")`));
     await evaluate(`(() => { const f = document.querySelector("#public-purpose-file").closest("form"); f.querySelector("input:not([type=file])").value = "account-42"; f.querySelector("select").value="withdraw"; f.requestSubmit(); })()`);
-    const reqFile = path.join(downloads, "consent-request.json");
-    for (let t = 0; t < 3000 && !fs.existsSync(reqFile); t += 100) await sleep(100);
-    const portableReq = JSON.parse(fs.readFileSync(reqFile, "utf8"));
+    const portableRequestFile = path.join(downloads, "consent-request.json");
+    for (let t = 0; t < 3000 && !fs.existsSync(portableRequestFile); t += 100) await sleep(100);
+    const portableReq = JSON.parse(fs.readFileSync(portableRequestFile, "utf8"));
     check("individual withdrawal references original notice", portableReq.noticeId === publicNotice.noticeId && portableReq.action === "withdraw");
     await clickButton("Return to breach guide");
     await evaluate(`document.querySelector('a[download="Breach-Guide-SOP.pdf"]').click()`);
