@@ -117,6 +117,17 @@ export function validateIncident(input: unknown): ValidationResult {
   } else {
     check(input, root, "$", errors);
   }
+  if (!errors.length && object?.["schemaVersion"] === 2) {
+    const groups = new Set<string>();
+    for (const row of (input as Incident).response?.deliveryGroups ?? []) {
+      const key = row.group.trim().toLowerCase();
+      if (!key || groups.has(key)) errors.push("Delivery groups must have distinct, non-empty names.");
+      groups.add(key);
+      if (!Number.isSafeInteger(row.targeted + row.retries) || row.delivered + row.failed > row.targeted) {
+        errors.push("Delivery outcomes must fit within the targeted group and attempt counts must be safe integers.");
+      }
+    }
+  }
   return errors.length === 0 ? { ok: true, incident: input as Incident } : { ok: false, errors };
 }
 
