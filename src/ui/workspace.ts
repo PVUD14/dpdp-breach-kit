@@ -1,3 +1,4 @@
+import { deliveryOutcome } from "../core/delivery";
 import type { Incident } from "../core/types";
 import { responseAssessment, type ResponseState } from "../core/response";
 import { nowIso, labelForPath, safeFilename, progressOf, isoToLocalIst, localIstToIso } from "./model";
@@ -95,6 +96,60 @@ export function mountWorkspace(root: HTMLElement, api: {
     });
     wrap.append(node("label", label, { for: id }), input); return wrap;
   }
+  function deliveryRegister(r: ResponseState) {
+    const panel = node("details");
+    panel.append(node("summary", "Notification delivery register"), node("p",
+      "Use a separate, non-overlapping group for each notice batch. Update its cumulative counts after retries. Enter counts and references only."));
+    const rows = r.deliveryGroups ?? [];
+    const editor = node("form");
+    const selection = node("select");
+    selection.append(node("option", "New group", { value: "" }));
+    rows.forEach((row, i) => selection.append(node("option", row.group, { value: String(i) })));
+    const choice = node("label", "Delivery group "); choice.append(selection); editor.append(choice);
+    function input(label: string, type = "text", required = false) {
+      const field = node("input", "", { type });
+      field.required = required;
+      if (type === "number") { field.min = "0"; field.step = "1"; }
+      if (type === "datetime-local") field.step = "1";
+      const wrap = node("label", label + " "); wrap.append(field); editor.append(wrap); return field;
+    }
+    const group = input("Group label", "text", true), version = input("Notice version"), language = input("Language");
+    const channel = input("Channel"), at = input("Last delivery update (IST)", "datetime-local", true);
+    const targeted = input("People initially sent to", "number", true), retries = input("Additional attempts", "number", true);
+    const delivered = input("People with confirmed delivery", "number", true), failed = input("People with unresolved failures", "number", true);
+    const reference = input("External evidence reference");
+    targeted.min = "1";
+    function fill() {
+      const row = selection.value === "" ? undefined : rows[Number(selection.value)];
+      group.value = row?.group ?? ""; version.value = row?.version ?? ""; language.value = row?.language ?? "";
+      channel.value = row?.channel ?? ""; at.value = isoToLocalIst(row?.at ?? practiceNow(r));
+      targeted.value = String(row?.targeted ?? ""); retries.value = String(row?.retries ?? 0);
+      delivered.value = String(row?.delivered ?? 0); failed.value = String(row?.failed ?? 0); reference.value = row?.reference ?? "";
+    }
+    fill(); selection.addEventListener("change", fill);
+    editor.append(node("button", "Save delivery group", { type: "submit" }));
+    editor.addEventListener("submit", event => {
+      event.preventDefault();
+      const timestamp = localIstToIso(at.value);
+      const index = selection.value === "" ? rows.length : Number(selection.value);
+      const name = group.value.trim();
+      if (!name || rows.some((row, i) => i !== index && row.group.trim().toLowerCase() === name.toLowerCase())) {
+        api.say("Choose a distinct delivery group name."); group.focus(); return;
+      }
+      if (!timestamp || !Number.isSafeInteger(targeted.valueAsNumber + retries.valueAsNumber) ||
+          delivered.valueAsNumber + failed.valueAsNumber > targeted.valueAsNumber) {
+        api.say("Check the timestamp and counts. Delivered plus failed must fit within the group."); return;
+      }
+      rows[index] = { group: name, version: version.value.trim(), language: language.value.trim(), channel: channel.value.trim(),
+        at: timestamp, targeted: targeted.valueAsNumber, retries: retries.valueAsNumber, delivered: delivered.valueAsNumber,
+        failed: failed.valueAsNumber, reference: reference.value.trim() };
+      r.deliveryGroups = rows;
+      change("Saved delivery group: " + name); renderDetails(); api.say("Delivery group saved.");
+    });
+    const list = node("ul");
+    for (const row of rows) list.append(node("li", deliveryOutcome(row)));
+    panel.append(list, editor); return panel;
+  }
   function renderDetails() {
     const r = api.response();
     const unknown: [string, string][] = [["unknown", "Not sure yet"], ["yes", "Yes"], ["no", "No"]];
@@ -111,6 +166,9 @@ export function mountWorkspace(root: HTMLElement, api: {
       control("guardianRecipients", "Planned notice recipients", [["unknown", "Needs review"], ["principals", "Affected people"], ["guardians", "Parents / lawful guardians"], ["both", "Both"]]),
       control("jointFiduciaries", "Are several organisations responsible for this data?", unknown),
       control("exemptionAssessment", "Exemption assessment reference / outcome notes (no personal details)"),
+      control("initialBoardReference", "Initial Board acknowledgement reference"),
+      control("detailedBoardReference", "Detailed Board acknowledgement reference"),
+      control("extensionDecisionReference", "Extension decision or correspondence reference"),
       control("basisReason", "Why did you choose this clock start?"),
       control("reviewerRole", "Reviewer role (for example legal adviser; no name)"),
       control("reviewNote", "Review notes / evidence reference (no personal details)")
@@ -140,7 +198,7 @@ export function mountWorkspace(root: HTMLElement, api: {
     const history = node("details", "", { class: "response-history" }); history.append(node("summary", `Activity / evidence log (${r.history.length})`));
     const log = node("ol"); for (const item of r.history) log.append(node("li", `${item.at}: ${item.description}`)); history.append(log);
     details.replaceChildren(node("h2", "Response decisions and actions"), node("p", "Use counts, role names and general descriptions. Review entries and activity history are self-reported."), fields,
-      review, node("h3", "Action register"), tasks, node("label", "Next action or evidence reference", { for: description.id }), description,
+      review, deliveryRegister(r), node("h3", "Action register"), tasks, node("label", "Next action or evidence reference", { for: description.id }), description,
       node("label", "Owner role (no personal name)", { for: owner.id }), owner, add, history);
   }
   function render() {
@@ -207,7 +265,10 @@ export function mountWorkspace(root: HTMLElement, api: {
     const timeline = node("ol");
     const events = [{ at: incident.description.occurredAt, label: "Incident occurred" }, { at: incident.awareness.fiduciaryAwareAt, label: "Organisation became aware" },
       { at: r.discoveredAt, label: "First discovered" }, { at: r.containmentStartedAt, label: "Containment started" }, { at: r.preparationStartedAt, label: "Response preparation started" },
-      { at: incident.awareness.processorAwareAt, label: "Vendor became aware" }, ...incident.noticesSent.map(n => ({ at: n.sentAt, label: `${n.kind} sent (recorded)` })),
+      { at: incident.awareness.processorAwareAt, label: "Vendor became aware" }, ...incident.noticesSent.map(n => ({ at: n.sentAt, label: [n.kind + " sent (recorded)", n.kind === "board_initial" ? r.initialBoardReference : n.kind === "board_detailed" ? r.detailedBoardReference : ""].filter(Boolean).join(" — ") })),
+      { at: incident.extension.requestedAt, label: "Written extension requested" },
+      { at: incident.extension.grantedUntil, label: "Extended deadline granted by Board" },
+      ...(r.deliveryGroups ?? []).map(row => ({ at: row.at, label: deliveryOutcome(row) })),
       ...r.history.map(h => ({ at: h.at, label: h.description }))].filter(e => e.at !== null).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
     for (const e of events) timeline.append(node("li", `${e.at} — ${e.label}`));
     const timelineDetails = node("details"); timelineDetails.append(node("summary", "Incident timeline"), timeline);
