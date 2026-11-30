@@ -1,3 +1,4 @@
+import { deliveryOutcome } from "../core/delivery";
 import type { AmbiguityId } from "../core/ambiguities";
 import { evaluateContentCompleteness } from "../core/content";
 import { toEpochMs, toIstDisplay } from "../core/time";
@@ -170,7 +171,12 @@ export function generateBoardReports(incident: Incident): BoardReports {
           value: listRequired(m.remedialMeasuresAgainstRecurrence),
         },
       ]),
-      section("BR-BD-07", "r. 7(2)(b)(vi)", "Report on intimations given to affected Data Principals", intimationReportFields(incident)),
+      section("BR-BD-07", "r. 7(2)(b)(vi)", "Report on intimations given to affected Data Principals", [...intimationReportFields(incident),
+        ...(incident.response?.deliveryGroups?.length ? [{
+          field: "response.deliveryGroups", label: "Delivery register (latest aggregate outcomes per group)",
+          value: incident.response.deliveryGroups.map(deliveryOutcome),
+        }] : []),
+      ]),
       section("BR-BD-08", "r. 7(2)(b)", "Extension of time", extensionFields(incident)),
     ],
     ambiguities: applyAmbiguities(
