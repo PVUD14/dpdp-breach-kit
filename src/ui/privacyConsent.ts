@@ -1,3 +1,4 @@
+import { withdrawalTask, importTsiReceipt } from "../privacy/tsi";
 import { publicPurposeNotice, parsePublicNotice, type PublicPurposeNotice, emptyConsent, parseConsentRequest, recordConsent, type ConsentRequest, type PurposeNotice } from "../privacy/consent";
 import { node, field, selectField, action, type PrivacyUI } from "./privacyWorkspace";
 
@@ -98,6 +99,21 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
     api.say("Send the request through the organisation’s verified intake channel.");
   });
 
+  const receiptLabel = node("label", "Import a trusted TSI withdrawal confirmation ");
+  const receiptFile = node("input"); receiptFile.type = "file"; receiptFile.accept = ".json,application/json";
+  receiptFile.addEventListener("change", async () => {
+    const file = receiptFile.files?.[0]; receiptFile.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 16000) throw Error("Choose a receipt under 16 KB.");
+      const raw: unknown = JSON.parse(await file.text());
+      const current = api.read(), next = importTsiReceipt(current, raw);
+      if (next === current) api.say("This TSI confirmation was already recorded.");
+      else if (api.write(next)) api.say("TSI confirmation linked to its recorded withdrawal.");
+    } catch (error) { api.say(error instanceof Error ? error.message : "Invalid receipt."); }
+  });
+  receiptLabel.append(receiptFile); host.append(receiptLabel);
+
   for (const e of records.events) {
     const n = records.notices.find(item => item.id === e.noticeId)!;
     const detail = node("details"); detail.dataset["record"] = e.id; detail.append(node("summary", [caption(n), e.subjectRef, e.action, e.at].join(" · ")));
@@ -120,6 +136,15 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
         const item = { eventId: e.id, destination: dest.value, status: status.value as "confirmed" | "failed", at: new Date().toISOString(), reference: ref.value.trim() };
         checkedWrite({ ...records, deliveries: [...records.deliveries, item] }, "Downstream response recorded.");
       });
+      if (e.action === "withdraw") {
+        response.append(action("Download scoped TSI withdrawal", () => {
+          try {
+            const task = withdrawalTask(api.read(), e, dest.value);
+            download("tsi-withdrawal.json", JSON.stringify(task, null, 2), "application/json");
+            api.say("Handoff downloaded. Use the trusted operator connector for this destination.");
+          } catch (error) { api.say(error instanceof Error ? error.message : "Unable to prepare the handoff."); }
+        }));
+      }
       detail.append(response);
     }
     host.append(detail);

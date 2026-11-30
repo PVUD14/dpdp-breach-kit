@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 const test = {
-  include: ["tests/**/*.test.ts"],
+  include: ["tests/**/*.test.ts", "tests/**/*.test.mjs"],
   environment: "node",
 };
 
