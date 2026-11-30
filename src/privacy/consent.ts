@@ -83,3 +83,23 @@ export function recordConsent(workspace: PrivacyWorkspace, request: ConsentReque
   if (error) throw new Error(error);
   return { ...workspace, consent: next };
 }
+export interface PublicPurposeNotice {
+  format: "dpdp-public-purpose-notice/1"; noticeId: string; purposeId: string; service: string; purpose: string;
+  version: string; language: string; wording: string; issuedAt: string;
+}
+export function publicPurposeNotice(notice: PurposeNotice, scope: ProcessingPurpose): PublicPurposeNotice {
+  if (scope.id !== notice.purposeId) throw new Error("The purpose does not match the notice.");
+  return { format: "dpdp-public-purpose-notice/1", noticeId: notice.id, purposeId: scope.id, service: scope.serviceName,
+    purpose: scope.purpose, version: notice.version, language: notice.language, wording: notice.wording, issuedAt: notice.at };
+}
+export function parsePublicNotice(text: string): PublicPurposeNotice {
+  if (new TextEncoder().encode(text).length > 64_000) throw new Error("The notice file exceeds 64 KB.");
+  let v: unknown;
+  try { v = JSON.parse(text); } catch { throw new Error("Choose a public purpose notice JSON file."); }
+  if (!objectWithKeys(v, ["format","noticeId","purposeId","service","purpose","version","language","wording","issuedAt"]) ||
+      v["format"] !== "dpdp-public-purpose-notice/1" || !validTime(v["issuedAt"]) ||
+      !["noticeId","purposeId","service","purpose","version","language","wording"].every(k => isText(v[k]))) {
+    throw new Error("Check the public notice format and fields.");
+  }
+  return v as unknown as PublicPurposeNotice;
+}

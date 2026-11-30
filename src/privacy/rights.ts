@@ -8,13 +8,15 @@ export interface RightsRequest {
   service: string; details: string; nomineeRef: string; createdAt: string;
 }
 export interface RightsEvent {
+  businessContact?: string;
   stage: "assigned" | "awaiting_information" | "verified" | "responded" | "closed"; at: string; role: string; evidence: string; response: string;
 }
 export interface RightsCase {
   request: RightsRequest; receivedAt: string; targetDays: number | null; events: RightsEvent[];
 }
 export interface RightsReply {
-  format: "dpdp-rights-reply/1"; id: string; kind: RequestKind; at: string; response: string;
+  businessContact?: string;
+  format: "dpdp-rights-reply/1" | "dpdp-rights-reply/2"; id: string; kind: RequestKind; at: string; response: string;
 }
 
 function time(value: unknown): value is string { return typeof value === "string" && parseIsoWithOffset(value).ok; }
@@ -27,7 +29,8 @@ export function validRequest(value: unknown): value is RightsRequest {
     isText(value["nomineeRef"], value["kind"] !== "nomination");
 }
 export function validReply(value: unknown): value is RightsReply {
-  return objectWithKeys(value, ["format","id","kind","at","response"]) && value["format"] === "dpdp-rights-reply/1" &&
+  return objectWithKeys(value, ["format","id","kind","at","response","businessContact"]) &&
+    (value["format"] === "dpdp-rights-reply/1" && value["businessContact"] === undefined || value["format"] === "dpdp-rights-reply/2" && isText(value["businessContact"])) &&
     isText(value["id"]) && kind(value["kind"]) && time(value["at"]) && isText(value["response"]);
 }
 export function rightsCasesIssue(data: unknown): string | null {
@@ -45,8 +48,9 @@ export function rightsCasesIssue(data: unknown): string | null {
         (request.kind === "grievance" && days > 90) || !Number.isFinite(new Date(Date.parse(item["receivedAt"]) + days * 86400000).getTime())))) return "Enter the published grievance period (0–90 days) or a valid internal target.";
     let previous = "received", last = Date.parse(item["receivedAt"]);
     for (const event of item["events"]) {
-      if (!objectWithKeys(event, ["at","stage","role","evidence","response"]) || !time(event["at"]) || Date.parse(event["at"]) < last ||
+      if (!objectWithKeys(event, ["at","stage","role","evidence","response","businessContact"]) || !time(event["at"]) || Date.parse(event["at"]) < last ||
           !isText(event["role"]) || !isText(event["evidence"], true) || !isText(event["response"], true)) return "Check case event fields, role and time.";
+      if (event["businessContact"] !== undefined && (!isText(event["businessContact"]) || event["stage"] !== "responded")) return "Business contact belongs to a response.";
       const stage = event["stage"];
       if (!((stage === "assigned" && (previous === "received" || previous === "assigned" || previous === "awaiting_information")) ||
             (stage === "awaiting_information" && previous === "assigned" && isText(event["evidence"])) ||
@@ -79,5 +83,5 @@ export function rightsDueAt(item: RightsCase): string | null {
 
 export function replyFor(item: RightsCase): RightsReply | null {
   const event = item.events.find(e => e.stage === "responded");
-  return event ? { format: "dpdp-rights-reply/1", id: item.request.id, kind: item.request.kind, at: event.at, response: event.response } : null;
+  return event ? { ...(event.businessContact ? { businessContact: event.businessContact } : {}), format: event.businessContact ? "dpdp-rights-reply/2" : "dpdp-rights-reply/1", id: item.request.id, kind: item.request.kind, at: event.at, response: event.response } : null;
 }

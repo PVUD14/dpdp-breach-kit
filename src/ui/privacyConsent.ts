@@ -1,4 +1,4 @@
-import { emptyConsent, parseConsentRequest, recordConsent, type ConsentRequest, type PurposeNotice } from "../privacy/consent";
+import { publicPurposeNotice, parsePublicNotice, type PublicPurposeNotice, emptyConsent, parseConsentRequest, recordConsent, type ConsentRequest, type PurposeNotice } from "../privacy/consent";
 import { node, field, selectField, action, type PrivacyUI } from "./privacyWorkspace";
 
 export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name: string, text: string, mime: string) => void) {
@@ -36,6 +36,10 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
     selected.addEventListener("change", show); show();
     request.append(action("Download selected notice", () => download("purpose-notice.txt",
       [caption(selectedNotice()), selectedNotice().at, selectedNotice().wording].join("\n"), "text/plain")));
+    request.append(action("Download public notice file", () => {
+      const notice = selectedNotice(), scope = workspace.inventory.find(p => p.id === notice.purposeId)!;
+      download("public-purpose-notice.json", JSON.stringify(publicPurposeNotice(notice, scope), null, 2), "application/json");
+    }));
     const subject = field(request, "Opaque subject reference (letters, digits, underscores, hyphens)");
     subject.required = true;
     const choice = selectField(request, "Request action", [["grant", "Give consent to this purpose"], ["withdraw", "Withdraw consent for this purpose"]]);
@@ -70,6 +74,29 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
       if (api.write(next)) api.say("Decision recorded. Review downstream delivery status.");
     });
   }
+
+  const external = form("Respond to a notice file");
+  const noticeFile = node("input"); noticeFile.type = "file"; noticeFile.id = "public-purpose-file"; noticeFile.accept = ".json,application/json"; noticeFile.required = true;
+  const wrapper = node("label", "Public purpose notice from the organisation "); wrapper.append(noticeFile); external.append(wrapper);
+  const shown = node("pre"); shown.className = "communications-history"; external.append(shown);
+  const subjectRef = field(external, "Your opaque subject reference"); subjectRef.required = true;
+  const requestAction = selectField(external, "Your choice", [["grant","Give consent to this purpose"],["withdraw","Withdraw for this purpose"]]);
+  let opened: PublicPurposeNotice | null = null, generation = 0;
+  noticeFile.addEventListener("change", async () => {
+    const file = noticeFile.files?.[0], token = ++generation; opened = null; shown.textContent = ""; if (!file) return;
+    try {
+      if (file.size > 64000) throw new Error("Choose a notice under 64 KB.");
+      const notice = parsePublicNotice(await file.text());
+      if (token !== generation) return;
+      opened = notice; shown.textContent = [notice.service, notice.purpose, notice.language, notice.version, notice.issuedAt, notice.wording].join("\n");
+    } catch (error) { if (token === generation) api.say(error instanceof Error ? error.message : "Could not open notice."); }
+  });
+  submit(external, "Download request for this notice", () => {
+    if (!opened) throw new Error("Open the organisation’s public notice first.");
+    requestFile(parseConsentRequest(JSON.stringify({ format: "dpdp-consent-request", id: crypto.randomUUID(), subjectRef: subjectRef.value.trim(),
+      noticeId: opened.noticeId, action: requestAction.value, at: new Date().toISOString() })));
+    api.say("Send the request through the organisation’s verified intake channel.");
+  });
 
   for (const e of records.events) {
     const n = records.notices.find(item => item.id === e.noticeId)!;

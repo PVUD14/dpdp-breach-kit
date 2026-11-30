@@ -44,7 +44,7 @@ export function rightsModule(section: HTMLElement, api: PrivacyUI, download: Dow
   });
   picker(person, "Open reply file", raw => {
     if (!validReply(raw) || raw.id !== original.value.trim()) { output.textContent = ""; api.say("The reply must match your original request reference."); return; }
-    output.textContent = [raw.kind, raw.at, raw.response].join(" • "); api.say("Reply opened.");
+    output.textContent = [raw.kind, raw.at, raw.response, raw.businessContact].filter(Boolean).join(" • "); api.say("Reply opened.");
   }, api.say);
   person.append(output); section.append(person);
   const intake = node("fieldset"); intake.append(node("legend", "Receive a request"));
@@ -62,7 +62,7 @@ export function rightsModule(section: HTMLElement, api: PrivacyUI, download: Dow
       "Request: " + (item.request.details || "unspecified"), ...(item.request.kind === "nomination" ? ["Nominee: " + item.request.nomineeRef] : []),
       "Received: " + item.receivedAt, (item.request.kind === "grievance" ? "Published grievance target: " : "Internal response target: ") + (rightsDueAt(item) ?? "unspecified")]) entry.append(node("p", value));
     const list = node("ol");
-    for (const event of item.events) list.append(node("li", [event.at,event.stage,event.role,event.evidence,event.response].filter(Boolean).join(" • ")));
+    for (const event of item.events) list.append(node("li", [event.at,event.stage,event.role,event.evidence,event.response,event.businessContact].filter(Boolean).join(" • ")));
     entry.append(list);
     const edit = node("form");
     const options: RightsEvent["stage"][] = status === "received" ? ["assigned"] : status === "assigned" ?
@@ -72,11 +72,14 @@ export function rightsModule(section: HTMLElement, api: PrivacyUI, download: Dow
       const stage = selectField(edit, "Case action", options.map(value => [value, value.replaceAll("_"," ")]));
       const role = field(edit, "Responsible role"), evidence = field(edit, "Evidence or delivery reference");
       const reply = field(edit, "Reply for the individual", true);
+      const businessContact = field(edit, "Office or DPO business contact for the individual");
+      businessContact.required = status === "verified"; businessContact.disabled = status !== "verified";
       role.required = true; reply.disabled = status !== "verified";
       const submit = node("button", "Record case action"); submit.type = "submit"; edit.append(submit);
       edit.addEventListener("submit", e => {
         e.preventDefault();
-        const next = { stage: stage.value as RightsEvent["stage"], at: new Date().toISOString(), role: role.value.trim(),
+        if (!businessContact.disabled && !businessContact.value.trim()) { api.say("Enter the published office or DPO contact for this response."); return; }
+        const next = { ...(businessContact.disabled ? {} : { businessContact: businessContact.value.trim() }), stage: stage.value as RightsEvent["stage"], at: new Date().toISOString(), role: role.value.trim(),
           evidence: evidence.value.trim(), response: reply.disabled ? "" : reply.value.trim() };
         const current = api.read(), rightsCases = (current.rightsCases ?? []).map(row => row.request.id === item.request.id ? { ...row, events: [...row.events, next] } : row);
         if (api.write({ ...current, rightsCases })) api.say("Case action recorded.");

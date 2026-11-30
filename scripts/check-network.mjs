@@ -510,6 +510,30 @@ async function main() {
     check("privacy backup contains the independently saved purpose", fs.existsSync(privacyFile) && JSON.parse(fs.readFileSync(privacyFile, "utf8")).inventory[0]?.serviceId === "svc");
     await clickButton("Return to breach guide");
     check('empty reset does not retain an unsaved-changes warning', await evaluate(`(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; })()`));
+    await clickButton("Open privacy operations");
+    await clickButton("Purpose notices and consent");
+    await clickButton("Download public notice file");
+    const publicFile = path.join(downloads, "public-purpose-notice.json");
+    for (let t = 0; t < 3000 && !fs.existsSync(publicFile); t += 100) await sleep(100);
+    const publicNotice = JSON.parse(fs.readFileSync(publicFile, "utf8"));
+    check("portable notice omits operator records", publicNotice.noticeId && !("operator" in publicNotice) && !("events" in publicNotice));
+    const freshFile = path.join(work, "fresh-privacy.json");
+    fs.writeFileSync(freshFile, JSON.stringify({ format: "dpdp-privacy-workspace", version: 1, inventory: [] }));
+    async function chooseLocalFile(selector, filename) {
+      const { result: {root} } = await s("DOM.getDocument", {});
+      const { result: {nodeId} } = await s("DOM.querySelector", { nodeId: root.nodeId, selector });
+      await s("DOM.setFileInputFiles", { nodeId, files: [filename] });
+    }
+    await chooseLocalFile('#privacy-operations input[aria-label="Privacy workspace backup"]', freshFile);
+    check("empty individual workspace has standalone notice intake", await waitFor(`!document.querySelector("#privacy-operations section").textContent.includes("Prepare an individual request") && !!document.querySelector("#public-purpose-file")`));
+    await chooseLocalFile("#public-purpose-file", publicFile);
+    check("fresh workspace shows exact public wording", await waitFor(`document.querySelector("#public-purpose-file").closest("form").querySelector("pre").textContent.includes("Fictional purpose notice")`));
+    await evaluate(`(() => { const f = document.querySelector("#public-purpose-file").closest("form"); f.querySelector("input:not([type=file])").value = "account-42"; f.querySelector("select").value="withdraw"; f.requestSubmit(); })()`);
+    const reqFile = path.join(downloads, "consent-request.json");
+    for (let t = 0; t < 3000 && !fs.existsSync(reqFile); t += 100) await sleep(100);
+    const portableReq = JSON.parse(fs.readFileSync(reqFile, "utf8"));
+    check("individual withdrawal references original notice", portableReq.noticeId === publicNotice.noticeId && portableReq.action === "withdraw");
+    await clickButton("Return to breach guide");
     await evaluate(`document.querySelector('a[download="Breach-Guide-SOP.pdf"]').click()`);
     const guideFile = path.join(downloads, 'Breach-Guide-SOP.pdf');
     for (let t = 0; t < 5000 && !fs.existsSync(guideFile); t += 100) await sleep(100);
