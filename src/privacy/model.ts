@@ -1,3 +1,4 @@
+import { validateConsent, type ConsentRecords } from "./consent";
 export type ProcessingGround = "pending" | "consent" | "legitimate_use";
 
 export interface ProcessingPurpose {
@@ -19,6 +20,7 @@ export interface PrivacyWorkspace {
   format: "dpdp-privacy-workspace";
   version: 1;
   inventory: ProcessingPurpose[];
+  consent?: ConsentRecords;
 }
 
 export const maxWorkspaceBytes = 1_000_000;
@@ -41,7 +43,7 @@ function isList(value: unknown): value is string[] {
 }
 
 export function validatePrivacyWorkspace(raw: unknown): string | null {
-  if (!objectWithKeys(raw, ["format", "version", "inventory"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
+  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
       !Array.isArray(raw["inventory"])) return "Choose a supported privacy workspace backup.";
   const ids = new Set<string>();
   const serviceNames = new Map<string, string>();
@@ -58,7 +60,7 @@ export function validatePrivacyWorkspace(raw: unknown): string | null {
     if (row["ground"] === "legitimate_use" && !isText(row["groundReference"])) return "Record the applicable legitimate use and the reason it applies.";
     ids.add(id); serviceNames.set(serviceId, name);
   }
-  return null;
+  return raw["consent"] === undefined ? null : validateConsent(raw["consent"], raw["inventory"] as ProcessingPurpose[]);
 }
 
 export function parsePrivacyWorkspace(text: string): PrivacyWorkspace {

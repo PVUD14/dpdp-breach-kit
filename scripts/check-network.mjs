@@ -427,7 +427,7 @@ async function main() {
       const host = document.getElementById("privacy-operations");
       const f = host.querySelector("form");
       const set = (label, value) => { [...f.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = value; };
-      set("Service ID", "svc"); set("Service name", "Accounts"); set("Purpose of processing", "Deliver receipts");
+      set("Service ID", "svc"); set("Service name", "Accounts"); set("Purpose of processing", "Deliver receipts"); set("Processing ground", "consent");
       set("Personal data categories", "Synthetic category"); f.requestSubmit();
       const picker = host.querySelector("form select"); picker.selectedIndex = 1; picker.dispatchEvent(new Event("change"));
     })()`);
@@ -443,6 +443,15 @@ async function main() {
     check('explicit reset returns to the start screen', await evaluate(`document.querySelector('#app').dataset.view === 'landing' && !document.querySelector('.response-launch').hidden && document.querySelector('main').hidden`));
     check("incident reset preserves unexported privacy workspace", await evaluate(`(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()`));
     await clickButton("Open privacy operations");
+    await clickButton("Purpose notices and consent");
+    await evaluate(`(() => {
+      const form = document.querySelector("#privacy-operations section form");
+      for (const [label, text] of [["Notice version","v1"],["Language","English"],["Issuing role","Operator"],["Exact notice wording","Fictional purpose notice"]]) {
+        [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = text;
+      }
+      form.requestSubmit();
+    })()`);
+    check("published purpose notice can be previewed by an individual", await evaluate(`[...document.querySelectorAll("#privacy-operations pre")].some(el => el.textContent === "Fictional purpose notice")`));
     await clickButton("Export privacy workspace");
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);

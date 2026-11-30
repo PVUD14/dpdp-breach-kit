@@ -1,0 +1,80 @@
+import { isText, objectWithKeys, type PrivacyWorkspace, type ProcessingPurpose } from "./model";
+import { parseIsoWithOffset } from "../core/time";
+
+export interface PurposeNotice {
+  id: string; purposeId: string; version: string; language: string; wording: string; operator: string; at: string;
+}
+export interface ConsentRequest {
+  format: "dpdp-consent-request"; id: string; subjectRef: string; noticeId: string; action: "grant" | "withdraw"; at: string;
+}
+export interface ConsentEvent extends ConsentRequest {
+  operator: string; recordedAt: string; evidence: string; destinations: string[];
+}
+export interface ConsentDelivery {
+  eventId: string; destination: string; status: "confirmed" | "failed"; at: string; reference: string;
+}
+export interface ConsentRecords {
+  notices: PurposeNotice[]; events: ConsentEvent[]; deliveries: ConsentDelivery[];
+}
+export function emptyConsent(): ConsentRecords { return { notices: [], events: [], deliveries: [] }; }
+const requestKeys = ["format", "id", "subjectRef", "noticeId", "action", "at"];
+const validTime = (value: unknown): value is string => typeof value === "string" && parseIsoWithOffset(value).ok;
+
+function requestFields(r: Record<string, unknown>): boolean {
+  return r["format"] === "dpdp-consent-request" && isText(r["id"]) && isText(r["noticeId"]) && typeof r["subjectRef"] === "string" &&
+    /^[A-Za-z0-9_-]{1,120}$/.test(r["subjectRef"]) && ["grant", "withdraw"].includes(String(r["action"])) && validTime(r["at"]);
+}
+export function parseConsentRequest(text: string): ConsentRequest {
+  if (new TextEncoder().encode(text).length > 16000) throw new Error("Consent request exceeds 16 KB.");
+  let r: unknown;
+  try { r = JSON.parse(text); } catch { throw new Error("Choose a valid consent request JSON."); }
+  if (!objectWithKeys(r, requestKeys) || !requestFields(r)) throw new Error("The consent request has invalid or unexpected fields.");
+  return r as unknown as ConsentRequest;
+}
+export function validateConsent(raw: unknown, inventory: ProcessingPurpose[]): string | null {
+  if (!objectWithKeys(raw, ["notices", "events", "deliveries"]) ||
+    !Array.isArray(raw["notices"]) || !Array.isArray(raw["events"]) || !Array.isArray(raw["deliveries"])) return "Invalid consent workspace.";
+  const notices = new Map<string, PurposeNotice>(), versionKeys = new Set<string>();
+  for (const n of raw["notices"]) {
+    if (!objectWithKeys(n, ["id", "purposeId", "version", "language", "wording", "operator", "at"]) ||
+      !["id","purposeId","version","language","wording","operator"].every(k => isText(n[k])) || !validTime(n["at"])) return "Check the notice version, wording, language, date and role.";
+    const notice = n as unknown as PurposeNotice, key = JSON.stringify([notice.purposeId, notice.language, notice.version]);
+    if (!inventory.some(p => p.id === notice.purposeId) || notices.has(notice.id) || versionKeys.has(key)) return "Notice versions need a known purpose and unique language/version combination.";
+    notices.set(notice.id, notice); versionKeys.add(key);
+  }
+  const events = new Map<string, ConsentEvent>(), latest = new Map<string, ConsentEvent>();
+  for (const value of raw["events"]) {
+    if (!objectWithKeys(value, [...requestKeys, "operator", "recordedAt", "evidence", "destinations"]) || !requestFields(value) ||
+      !isText(value["operator"]) || !isText(value["evidence"]) || !validTime(value["recordedAt"]) || !Array.isArray(value["destinations"]) ||
+      !value["destinations"].every(x => isText(x)) || new Set(value["destinations"]).size !== value["destinations"].length) return "Invalid consent event or downstream destination.";
+    const event = value as unknown as ConsentEvent, n = notices.get(event.noticeId);
+    if (!n || events.has(event.id) || Date.parse(event.at) < Date.parse(n.at) || Date.parse(event.recordedAt) < Date.parse(event.at)) return "Check the consent notice, unique request reference and event times.";
+    const key = JSON.stringify([event.subjectRef, n.purposeId]), previous = latest.get(key);
+    if (previous && Date.parse(previous.at) > Date.parse(event.at)) return "Reconcile an out-of-order consent request before recording it.";
+    if (event.action === "withdraw" && previous?.action !== "grant") return "Withdrawal requires a recorded grant for this subject and purpose.";
+    if (event.action === "grant" && previous?.action === "grant" && previous.noticeId === event.noticeId) return "Consent for this version is already recorded.";
+    latest.set(key, event); events.set(event.id, event);
+  }
+  for (const d of raw["deliveries"]) {
+    if (!objectWithKeys(d, ["eventId","destination","at","status","reference"]) || !isText(d["eventId"]) || !isText(d["destination"]) ||
+      !validTime(d["at"]) || !["confirmed","failed"].includes(String(d["status"])) || !isText(d["reference"])) return "A downstream result requires an event, date, system and evidence reference.";
+    const e = events.get(d["eventId"]);
+    if (!e || !e.destinations.includes(d["destination"]) || Date.parse(d["at"]) < Date.parse(e.at)) return "Downstream evidence must refer to a recorded destination after the consent event.";
+  }
+  return null;
+}
+
+export function recordConsent(workspace: PrivacyWorkspace, request: ConsentRequest, operator: string, evidence: string, when: string): PrivacyWorkspace {
+  const records = workspace.consent ?? emptyConsent();
+  const notice = records.notices.find(n => n.id === request.noticeId), purpose = workspace.inventory.find(p => p.id === notice?.purposeId);
+  if (!purpose || (request.action === "grant" && purpose.ground !== "consent")) throw new Error("New grants require a purpose currently processed on consent.");
+  if (records.events.some(e => e.id === request.id)) throw new Error("This request reference was already recorded.");
+  const prior = records.events.filter(e => e.subjectRef === request.subjectRef && e.action === "grant" &&
+    records.notices.some(n => n.id === e.noticeId && n.purposeId === purpose.id)).at(-1);
+  const destinations = [...new Set([...purpose.systems, ...purpose.processors, ...(request.action === "withdraw" ? prior?.destinations ?? [] : [])])];
+  const event: ConsentEvent = { ...request, operator, recordedAt: when, evidence, destinations };
+  const next = { ...records, events: [...records.events, event] };
+  const error = validateConsent(next, workspace.inventory);
+  if (error) throw new Error(error);
+  return { ...workspace, consent: next };
+}
