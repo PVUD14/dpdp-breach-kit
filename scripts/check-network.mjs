@@ -274,6 +274,18 @@ async function main() {
     // Exercise version 2 response state and the full interview using synthetic values only.
     await evaluate(`window.confirm = () => true`);
     const setResponse = async (id, value) => evaluate(`(() => { const input = document.getElementById(${JSON.stringify(id)}); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await evaluate(`(() => {
+      const form = [...document.forms].find(f => f.textContent.includes("Save delivery group"));
+      const field = label => [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control;
+      field("Group label").value = "Synthetic batch";
+      field("People initially sent to").value = "100";
+      field("Additional attempts").value = "6";
+      field("People with confirmed delivery").value = "96";
+      field("People with unresolved failures").value = "4";
+      form.requestSubmit();
+    })()`);
+    check("reviewer saves aggregate outcomes with distinct retry counts", await evaluate(
+      `document.querySelector(".response-details").textContent.includes("100 targeted | 106 attempts | 96 delivered | 4 unresolved failures | 0 unknown")`));
     await setResponse('f-response-containment', 'contained');
     await setResponse('f-response-accessActive', 'yes');
     check('contradictory containment is surfaced', await evaluate(`document.querySelector('.response-dashboard').textContent.includes('unauthorised access is still active')`));
