@@ -208,6 +208,72 @@
         "null"
       ],
       "format": "date-time"
+    },
+    "deliveryGroups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "version",
+          "language",
+          "channel",
+          "at",
+          "targeted",
+          "retries",
+          "delivered",
+          "failed",
+          "reference"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targeted": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "retries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "delivered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "initialBoardReference": {
+      "type": "string"
+    },
+    "detailedBoardReference": {
+      "type": "string"
+    },
+    "extensionDecisionReference": {
+      "type": "string"
     }
   }
 }
