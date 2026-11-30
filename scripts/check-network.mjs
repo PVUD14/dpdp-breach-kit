@@ -441,6 +441,13 @@ async function main() {
     check('timer panels are not live regions', await evaluate(`!document.querySelector('[aria-labelledby=deadline-title]').closest('[aria-live]') && !document.querySelector('[aria-labelledby=elapsed-title]').closest('[aria-live]')`));
     await clickButton('Start over');
     check('explicit reset returns to the start screen', await evaluate(`document.querySelector('#app').dataset.view === 'landing' && !document.querySelector('.response-launch').hidden && document.querySelector('main').hidden`));
+    check("incident reset preserves unexported privacy workspace", await evaluate(`(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })()`));
+    await clickButton("Open privacy operations");
+    await clickButton("Export privacy workspace");
+    const privacyFile = path.join(downloads, "privacy-workspace.json");
+    for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);
+    check("privacy backup contains the independently saved purpose", fs.existsSync(privacyFile) && JSON.parse(fs.readFileSync(privacyFile, "utf8")).inventory[0]?.serviceId === "svc");
+    await clickButton("Return to breach guide");
     check('empty reset does not retain an unsaved-changes warning', await evaluate(`(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; })()`));
     await evaluate(`document.querySelector('a[download="Breach-Guide-SOP.pdf"]').click()`);
     const guideFile = path.join(downloads, 'Breach-Guide-SOP.pdf');
