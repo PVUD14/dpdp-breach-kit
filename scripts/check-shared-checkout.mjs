@@ -7,6 +7,7 @@ export async function checkSharedCheckout(send, check) {
   let writes = 0;
   const html = await readFile(new URL("../shared/index.html",import.meta.url)), js = await readFile(new URL("../shared/client.js",import.meta.url));
   const served = http.createServer((req,res) => {
+    req.resume();
     if (req.url === "/" || req.url === "/client.js") {
       res.setHeader("Content-Type",req.url === "/" ? "text/html" : "application/javascript");
       res.end(req.url === "/" ? html : js); return;
@@ -57,6 +58,9 @@ export async function checkSharedCheckout(send, check) {
     check("reselecting a file updates the deliberate checkout",await until(ctrl("status")+'.textContent.includes("Saved revision 2")') && writes === 1);
   } finally {
     if (targetId) await send("Target.closeTarget",{targetId});
-    await new Promise(r=>served.close(r));
+    await new Promise(resolve => {
+      served.close(resolve);
+      served.closeAllConnections();
+    });
   }
 }
