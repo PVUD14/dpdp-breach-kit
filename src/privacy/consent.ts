@@ -69,9 +69,14 @@ export function recordConsent(workspace: PrivacyWorkspace, request: ConsentReque
   const notice = records.notices.find(n => n.id === request.noticeId), purpose = workspace.inventory.find(p => p.id === notice?.purposeId);
   if (!purpose || (request.action === "grant" && purpose.ground !== "consent")) throw new Error("New grants require a purpose currently processed on consent.");
   if (records.events.some(e => e.id === request.id)) throw new Error("This request reference was already recorded.");
-  const prior = records.events.filter(e => e.subjectRef === request.subjectRef && e.action === "grant" &&
-    records.notices.some(n => n.id === e.noticeId && n.purposeId === purpose.id)).at(-1);
-  const destinations = [...new Set([...purpose.systems, ...purpose.processors, ...(request.action === "withdraw" ? prior?.destinations ?? [] : [])])];
+  const purposeNotices = new Set(records.notices.filter(n => n.purposeId === purpose.id).map(n => n.id));
+  const activeDestinations = new Set<string>();
+  for (const prior of records.events) {
+    if (prior.subjectRef !== request.subjectRef || !purposeNotices.has(prior.noticeId)) continue;
+    if (prior.action === "withdraw") activeDestinations.clear();
+    else for (const system of prior.destinations) activeDestinations.add(system);
+  }
+  const destinations = [...new Set([...purpose.systems, ...purpose.processors, ...(request.action === "withdraw" ? activeDestinations : [])])];
   const event: ConsentEvent = { ...request, operator, recordedAt: when, evidence, destinations };
   const next = { ...records, events: [...records.events, event] };
   const error = validateConsent(next, workspace.inventory);
