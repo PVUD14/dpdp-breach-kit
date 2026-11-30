@@ -36,25 +36,11 @@ Protection Rules, 2025** (DPDP Rules), read with s.8(6) of the Digital Personal 
 > qualified lawyer. Where the text is ambiguous, the code says so (`AMB-xx` references) instead of
 > choosing silently.
 
-## Status as of 2026-10-22
+## Implementation schedule and Board communications
 
-**Commencement of Rule 7.** The Rules do not print a calendar date. Rule 1(4), as corrected by
-G.S.R. 892(E), brings Rule 7 into force "eighteen months after the date of publication in the
-Official Gazette"; the Rules were published on 13 November 2025 (G.S.R. 846(E)). Act s.8(6)
-commences "eighteen months from the date of publication" under G.S.R. 843(E).
+On 14 November 2026 MeitY confirmed **13 May 2027** as the scheduled start for key Data Fiduciary obligations. Rule 7 falls in the 18-month phase under Rule 1(4). The app uses the start of that calendar day in IST for its timing display. [MeitY announcement](https://www.pib.gov.in/PressReleaseIframePage.aspx?Lang=1&PRID=2336151&Reg=3) · [DPDP Rules, Rules 1 and 7](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf)
 
-- **Computed date: 13 May 2027** (publication date + 18 calendar months, in force from 00:00 IST).
-  This is a computation, not a stated date. An alternative reading gives 14 May 2027 (AMB-14).
-- **As of 2026-10-22, Rule 7 is not yet in force** on that computation.
-- No amendment to the Rules after the 10 December 2025 corrigendum was found as of 2026-10-22;
-  that search was not exhaustive (see docs/requirements.md §7).
-
-**Board format.** **No official Data Protection Board breach-report format, template or portal was
-found as of 2026-10-22** (see docs/requirements.md §6). The Board drafts produced here are plain
-text organised by the content Rule 7(2) requires; they are not an official form, and no submission
-channel is assumed (AMB-08).
-
-Check these points again before relying on them: both can change after the date above.
+MeitY identifies `dpbi.gov.in` as the portal for **Consent Manager registration**, effective 13 November 2026. As of the 30 November 2026 source review, the project has yet to verify a Board breach-intimation form or submission channel. Confirm current Board instructions before sending the drafts. [Source checks and scope](docs/requirements.md#6-data-protection-board--breach-report-format-or-portal)
 
 ## How it fits together
 

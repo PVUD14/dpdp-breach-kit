@@ -263,7 +263,7 @@ describe("panels", () => {
 
   it("commencement headline names the computed date and AMB-14", () => {
     expect(commencementHeadline("2026-10-22T12:00:00+05:30")).toEqual({
-      text: "Rule 7 starts on 13 May 2027 by our calculation — the Rules don't give an exact date.",
+      text: "MeitY’s published Rule 7 schedule: 13 May 2027.",
       reached: false,
     });
     expect(commencementHeadline("2027-05-13T00:00:00+05:30").reached).toBe(true);
@@ -272,7 +272,8 @@ describe("panels", () => {
   it("commencement panel states the computed date and AMB-14", () => {
     const p = commencementPanel("2026-10-22T12:00:00+05:30");
     expect(p.summary).toContain("13 May 2027");
-    expect(p.lines[0]).toEqual({ label: "Today", value: "Rule 7 is not in force yet (on our calculation)" });
+    expect(p.lines[0]).toEqual({ label: "Today", value: "The published commencement date is ahead." });
+    expect(p.lines.some(line => line.value.includes("Press Information Bureau release 2336151"))).toBe(true);
     expect(p.notes[0]).toMatch(/^AMB-14:/);
   });
 });

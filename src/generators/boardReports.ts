@@ -128,7 +128,7 @@ export function generateBoardReports(incident: Incident): BoardReports {
   const determination = determinationLines(incident);
   const content = evaluateContentCompleteness(incident).interpretation;
   const viaProcessor: AmbiguityId[] = processorInvolved(incident) ? ["AMB-13"] : [];
-  const submission = "Submission channel: none prescribed (AMB-08).";
+  const submission = "Confirm the Board’s current breach-intimation channel before submitting (AMB-08).";
 
   const initialContent = content.filter((i) => i.requirementIds.includes("BR-BD-01"));
   const initial = renderDraft({

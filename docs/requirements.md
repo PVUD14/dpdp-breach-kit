@@ -41,9 +41,7 @@ English on printed p. 26. This document uses the English text only.
 | Act s.8 (incl. s.8(6)) | "sections 7 to 10" come into force "eighteen months from the date of publication of this gazette". | G.S.R. 843(E) cl. (c) |
 | Act s.27(1)(a), s.33 (penalties) | Also in cl. (c) — eighteen months ("section 27 except clause (d) of sub-section (1)", "sections 28 to 34"). | G.S.R. 843(E) cl. (c) |
 
-No calendar date for the commencement of Rule 7 is printed in the Rules. The commencement is expressed only
-relative to the date of publication. A calendar date has deliberately **not** been computed here — see
-AMB-14.
+On 14 November 2026, MeitY identified 13 May 2027 as the scheduled start for key Data Fiduciary obligations. The Rules describe the relative period. The app uses 00:00 IST as its display boundary (AMB-14). [MeitY implementation update](https://www.pib.gov.in/PressReleaseIframePage.aspx?Lang=1&PRID=2336151&Reg=3)
 
 ---
 
@@ -124,7 +122,7 @@ All Rule references are to the DPDP Rules, 2025 (G.S.R. 846(E)), English text, p
 | AMB-11 | r. 7(2)(b)(iv): "any findings regarding the person who caused the breach" | **AMBIGUOUS.** The required depth is unclear (identity, attribution, internal or external actor). It is also unclear whether "no findings yet" satisfies this item. |
 | AMB-12 | r. 7(2)(b): "such longer period as the Board may allow on a request made in writing" | **AMBIGUOUS.** The text gives no deadline for making the request (e.g. before 72 hours expire), no grounds, no format, no channel and no response time. It does not say what applies while a request is pending. |
 | AMB-13 | Act s.8(1); r. 7 | **AMBIGUOUS.** Rule 7 binds only the DF. It is not stated whether a Data Processor's awareness counts as the DF's awareness for the 72-hour clock. No processor notification period is set; r. 6(1)(f) requires only "appropriate provision in the contract" for security safeguards. |
-| AMB-14 | r. 1(4) (as corrected); G.S.R. 843(E) cl. (c) | **AMBIGUOUS.** Commencement is expressed as "eighteen months after the date of publication in the Official Gazette"; no calendar date is printed. The exact date depends on (a) the publication date (13 Nov 2025 is printed on the Gazette) and (b) the method of computing "eighteen months after", which the Rules do not state. This document does not compute a date. A date **is computed elsewhere**, and is a computation, not a date stated in the Rules: `commencementBanner()` in `src/core/commencement.ts` returns 13 May 2027 (publication date plus 18 calendar months, from 00:00 IST) with its assumption and an alternative reading (14 May 2027); the intake page's commencement panel and the README "Status" section show it with that label. G.S.R. 843(E) uses "from the date of publication of this gazette" and was **not** checked for a corrigendum. |
+| AMB-14 | r. 1(4) as corrected; G.S.R. 843(E) cl. (c) | The Gazette expresses commencement relative to publication. MeitY’s 14 November 2026 update identifies 13 May 2027 as the scheduled start of key Data Fiduciary obligations. The app’s calendar calculation agrees. The start-of-day time in IST is a display convention. The earlier alternative-day analysis remains in the API for traceability. See §2. |
 | AMB-15 | Act s.17(1) | **AMBIGUOUS** for implementation. Breach intimation does not apply in s.17(1)(a)–(f) cases. Whether a processing activity falls within those cases needs case-by-case legal determination. Act s.17(2)–(5) (further exemptions) were not analysed. |
 | AMB-16 | Act Schedule, item 2 (penalty) | **AMBIGUOUS (extraction).** The Schedule is a three-column table. The amount "May extend to two hundred crore rupees" was paired with item 2 by row order in the extracted text. Confirm against the printed table (Act PDF, printed p. 21). |
 | AMB-17 | Act s.2(u): "any unauthorised processing of personal data or accidental disclosure, acquisition, sharing, use, alteration, destruction or loss of access to personal data, that compromises the confidentiality, integrity or availability of personal data" | **AMBIGUOUS.** It is unclear whether the closing clause "that compromises the confidentiality, integrity or availability" qualifies "unauthorised processing" as well as the "accidental …" events. Under one reading, any unauthorised processing is a personal data breach. Under the other, it is a breach only if it also compromises confidentiality, integrity or availability. |
@@ -136,7 +134,9 @@ All Rule references are to the DPDP Rules, 2025 (G.S.R. 846(E)), English text, p
 
 ## 6. Data Protection Board — breach-report format or portal
 
-Checked: 2026-10-22, approx. 12:15–12:20 IST.
+Update reviewed 30 November 2026. MeitY announced `dpbi.gov.in` for Consent Manager registration on 14 November. The announcement identifies no channel for breach intimations. The Board site itself could not be inspected during this review. A reviewer must independently confirm the current filing procedure before a submission. [MeitY announcement](https://www.pib.gov.in/PressReleaseIframePage.aspx?Lang=1&PRID=2336151&Reg=3)
+
+Historical checks on 22 October 2026, approximately 12:15–12:20 IST.
 
 | Check | URL | Result |
 |---|---|---|
@@ -146,7 +146,7 @@ Checked: 2026-10-22, approx. 12:15–12:20 IST.
 | MeitY data-protection page | https://www.meity.gov.in/data-protection-framework | Page returns a JavaScript application shell. Its listings could not be read without a browser. **Not verified.** |
 | MeitY notice on Board appointments | https://www.meity.gov.in/static/uploads/2026/05/53b1bcf01cab9a0adde463e73fbc3417.pdf | Invites applications for "Chairperson and four other Members". Describes the Board as "digital-by-design". No breach-reporting format or portal mentioned. (Not saved to `docs/source/`.) |
 
-**Result: none found.** No Board-published breach-report format or portal was located from official
+**Result of the October search.** No Board-published breach-report format or portal was located from official
 sources on 2026-10-22. This is not proof that none exists: the MeitY site could not be machine-read, and no
 official Board website was identified.
 
