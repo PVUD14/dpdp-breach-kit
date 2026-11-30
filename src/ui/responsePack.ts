@@ -1,3 +1,4 @@
+import { vendorSummary } from "../core/vendor";
 import { communicationsText } from "../core/communications";
 import type { Incident } from "../core/types";
 import { responseAssessment, emptyResponse } from "../core/response";
@@ -37,6 +38,7 @@ export function responsePack(incident: Incident, now: string): string {
     `Reviewer role: ${r.reviewerRole || "[NOT PROVIDED]"}`, `Review recorded at: ${r.reviewedAt ?? "[NOT PROVIDED]"}`,
     `Review notes: ${r.reviewNote || "[NOT PROVIDED]"}`, "Review entries are self-reported, not proof of approval.",
     ...(communicationsText(r).length ? ["", "REVIEWED COMMUNICATIONS AND DELIVERY HISTORY", ...communicationsText(r)] : []),
+    ...(r.vendorUpdates?.length ? ["", "VENDOR UPDATES", ...r.vendorUpdates.map(update => vendorSummary(update, incident))] : []),
     "", "ACTION REGISTER", ...r.actions.map(t => `[${t.status}] ${t.description} | Owner role: ${t.ownerRole || "unassigned"} | Updated: ${t.updatedAt}`),
     "", "ACTIVITY / EVIDENCE REFERENCES (editable record, not a tamper-proof audit trail)", ...r.history.map(h => `${h.at}: ${h.description}`),
     ...draftTabs(incident).flatMap(d => ["", "=".repeat(60), d.label.toUpperCase(), d.text]),

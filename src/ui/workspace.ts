@@ -1,3 +1,5 @@
+import { vendorSummary } from "../core/vendor";
+import { vendorExportPanel, vendorImportPanel } from "./vendor";
 import { recordDelivery } from "../core/communications";
 import { communicationPanel } from "./communications";
 import { deliveryOutcome } from "../core/delivery";
@@ -48,7 +50,7 @@ export function mountWorkspace(root: HTMLElement, api: {
   const practiceOptions = node("details", "", { class: "practice-options" });
   practiceOptions.append(node("summary", "Just exploring? Try a fictional example."), node("label", "Choose a fictional practice scenario", { for: select.id }), select,
     button("Start practice", () => api.start({ scenario: select.value, step: 0, startedAt: nowIso(Date.now()) })));
-  launcher.append(practiceOptions);
+  launcher.append(practiceOptions, vendorExportPanel(api.save, api.say));
   const practice = node("section", "", { class: "card response-practice", "aria-label": "Practice exercise" });
   const dashboard = node("section", "", { class: "card response-dashboard", "aria-label": "Response overview" });
   const beginner = node("section", "", { class: "beginner-overview", "aria-label": "Your next steps" });
@@ -205,7 +207,10 @@ export function mountWorkspace(root: HTMLElement, api: {
     const history = node("details", "", { class: "response-history" }); history.append(node("summary", `Activity / evidence log (${r.history.length})`));
     const log = node("ol"); for (const item of r.history) log.append(node("li", `${item.at}: ${item.description}`)); history.append(log);
     details.replaceChildren(node("h2", "Response decisions and actions"), node("p", "Use counts, role names and general descriptions. Review entries and activity history are self-reported."), fields,
-      review, deliveryRegister(r), communicationPanel(r, api.incident, practiceNow(r), message => {
+      review, vendorImportPanel(api.incident, update => {
+        (r.vendorUpdates ??= []).push(update);
+        change(`Imported vendor update ${update.source} / ${update.updateId}.`); renderDetails();
+      }, api.say), deliveryRegister(r), communicationPanel(r, api.incident, practiceNow(r), message => {
         change(message); renderDetails();
         const panel = document.querySelector<HTMLDetailsElement>("#communications-record");
         if (panel) { panel.open = true; panel.querySelector("summary")?.focus(); }
@@ -291,11 +296,20 @@ export function mountWorkspace(root: HTMLElement, api: {
     if (!r.basisReason.trim()) { const li = node("li"); li.append(button("Record why you chose the clock start", () => document.getElementById("f-response-basisReason")?.focus())); nextSteps.append(li); }
     if (r.containment === "unknown" || r.containment === "active") nextSteps.append(node("li", "Confirm containment with the incident-response team and record the actions taken."));
     if (!assessment.reviewed) nextSteps.append(node("li", "Arrange review of facts, recipients, legal questions and the submission channel."));
+    const vendorSections: HTMLElement[] = [];
+    if (r.vendorUpdates?.length) {
+      const section = node("details");
+      section.append(node("summary", `Vendor reports (${r.vendorUpdates.length})`));
+      for (const update of r.vendorUpdates) {
+        const entry = node("div"); vendorSummary(update, incident).split("\n").forEach(line => entry.append(node("p", line))); section.append(entry);
+      }
+      vendorSections.push(section);
+    }
     dashboard.replaceChildren(node("h2", assessment.status, { id: "response-overview-title", tabindex: "-1" }), node("p", `${progress.done} of ${progress.total} draft answers complete. This measures preparation, not legal compliance.`),
       node("p", `Actions: ${r.actions.filter(t => t.status === "done").length}/${r.actions.length} complete. ${assessment.reviewed ? "Review recorded for current answers." : "Human review pending."}`),
       button("Download response pack", () => { api.save(`${safeFilename(incident.incidentId)}${r.practice ? ".PRACTICE" : ""}.response-pack.txt`, responsePack(incident, practiceNow(r)), "text/plain"); api.say("Response pack download requested. Check your downloads to confirm it was saved."); }),
       node("p", "Includes all three draft notices, internal summary, timing assumptions, missing information, review checklist, and action history. Export the JSON backup separately to reopen your work."),
-      node("h3", "Next actions"), nextSteps, node("h3", "What needs attention"), issues, missingDetails, node("h3", "Questions for your adviser"), questions, timelineDetails);
+      node("h3", "Next actions"), nextSteps, node("h3", "What needs attention"), issues, missingDetails, node("h3", "Questions for your adviser"), questions, timelineDetails, ...vendorSections);
   }
   return { render, renderDetails, markDirty, exported, guidedSlot, clockSlot,
     setGuided: (value: boolean) => { guided = value; guidedSlot.hidden = !value; },

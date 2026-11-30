@@ -864,6 +864,81 @@
               }
             }
           }
+        },
+        "vendorUpdates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "format",
+              "practice",
+              "incidentId",
+              "source",
+              "updateId",
+              "awareAt",
+              "notifiedAt",
+              "nextUpdateAt",
+              "service",
+              "categories",
+              "containment",
+              "unknowns"
+            ],
+            "properties": {
+              "format": {
+                "const": "dpdp-vendor-update/1"
+              },
+              "practice": {
+                "type": "boolean"
+              },
+              "incidentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "updateId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "awareAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "notifiedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "nextUpdateAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "service": {
+                "type": "string",
+                "minLength": 1
+              },
+              "categories": {
+                "type": "string"
+              },
+              "containment": {
+                "type": "string"
+              },
+              "unknowns": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }

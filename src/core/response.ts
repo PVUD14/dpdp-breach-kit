@@ -1,3 +1,4 @@
+import type { VendorUpdate } from "./vendor";
 import type { Correspondence, DeliveryRevision, Dispatch, ReviewedNotice } from "./communications";
 import { deliveryEvidence } from "./delivery";
 import type { DeliveryGroup } from "./delivery";
@@ -15,6 +16,7 @@ export interface ResponseAction {
   updatedAt: string;
 }
 export interface ResponseState {
+  vendorUpdates?: VendorUpdate[];
   noticeVersions?: ReviewedNotice[];
   dispatches?: Dispatch[];
   correspondence?: Correspondence[];

@@ -294,6 +294,21 @@ async function main() {
     })()`);
     check("approved wording is retained in communication history", await evaluate(
       `document.querySelector("#communications-record pre").textContent.includes("Fictional reviewed wording")`));
+    await evaluate(`(() => {
+      const form = [...document.forms].find(f => f.textContent.includes("Download vendor update"));
+      for (const [name, value] of Object.entries({ incidentId: "INC-CHECK-1", source: "Vendor A", updateId: "revision-1", service: "Billing" }))
+        form.elements.namedItem(name).value = value;
+      form.requestSubmit();
+    })()`);
+    const vendorPath = path.join(downloads, "INC-CHECK-1-revision-1.vendor.json");
+    for (let t = 0; t < 4000 && !fs.existsSync(vendorPath); t += 100) await sleep(100);
+    check("vendor can export a distinct structured update", fs.existsSync(vendorPath));
+    if (fs.existsSync(vendorPath)) {
+      const { result: { root } } = await s("DOM.getDocument", {});
+      const { result: { nodeId } } = await s("DOM.querySelector", { nodeId: root.nodeId, selector: ".response-details input[type=file]" });
+      await s("DOM.setFileInputFiles", { nodeId, files: [vendorPath] });
+      check("reviewer imports vendor update into the current incident", await waitFor(`document.querySelector(".response-dashboard").textContent.includes("Vendor A / revision-1")`));
+    }
     await setResponse('f-response-containment', 'contained');
     await setResponse('f-response-accessActive', 'yes');
     check('contradictory containment is surfaced', await evaluate(`document.querySelector('.response-dashboard').textContent.includes('unauthorised access is still active')`));

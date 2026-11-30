@@ -1,3 +1,4 @@
+import type { VendorUpdate } from "./vendor";
 import { correspondenceIssues } from "./communications";
 import schema from "./incident.schema.json";
 import schemaV2 from "./incident.v2.schema.json";
@@ -110,6 +111,18 @@ function check(value: unknown, rawNode: Node, path: string, errors: string[]): v
   }
 }
 
+export function validateVendorUpdate(input: unknown): { ok: true; update: VendorUpdate } | { ok: false; errors: string[] } {
+  const errors: string[] = [];
+  const vendorSchema = schemaV2.properties.response.properties.vendorUpdates.items;
+  check(input, vendorSchema as unknown as Node, "vendorUpdate", errors);
+  if (!errors.length) {
+    const update = input as VendorUpdate;
+    if (![update.incidentId, update.source, update.updateId, update.service].every(value => value.trim()))
+      errors.push("Enter an incident, source, update reference and affected service.");
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, update: input as VendorUpdate };
+}
+
 export function validateIncident(input: unknown): ValidationResult {
   const errors: string[] = [];
   const object = input && typeof input === "object" && !Array.isArray(input) ? input as Node : null;
@@ -119,6 +132,16 @@ export function validateIncident(input: unknown): ValidationResult {
     check(input, root, "$", errors);
   }
   if (!errors.length && object?.["schemaVersion"] === 2) {
+    const incident = input as Incident;
+    const seenUpdates = new Set<string>();
+    for (const update of incident.response?.vendorUpdates ?? []) {
+      const validated = validateVendorUpdate(update);
+      if (!validated.ok) errors.push(...validated.errors);
+      const key = JSON.stringify([update.source, update.updateId]);
+      if (seenUpdates.has(key)) errors.push("Vendor update references must be distinct for each source.");
+      seenUpdates.add(key);
+      if (update.practice !== Boolean(incident.response?.practice)) errors.push("Vendor update practice status differs from the incident.");
+    }
     const groups = new Set<string>();
     for (const row of (input as Incident).response?.deliveryGroups ?? []) {
       const key = row.group.trim().toLowerCase();
