@@ -1,3 +1,4 @@
+import { deliveryEvidence } from "./delivery";
 import type { DeliveryGroup } from "./delivery";
 import type { Incident } from "./types";
 import type { AwarenessBasis } from "./deadline";
@@ -64,6 +65,8 @@ export function responseAssessment(incident: Incident, now: string) {
   }
   if (incident.description.occurredAt && incident.awareness.fiduciaryAwareAt && Date.parse(incident.description.occurredAt) > Date.parse(incident.awareness.fiduciaryAwareAt)) issues.push({ path: "description.occurredAt", message: "The incident is recorded as occurring after your organisation became aware. Check the timeline." });
   const reviewQuestions: string[] = [];
+  const { overlapNote } = deliveryEvidence(incident);
+  if (overlapNote) reviewQuestions.push(overlapNote);
   if ((r.childrenCount ?? 0) > 0 || (r.disabilityCount ?? 0) > 0 || r.guardianRecipients !== "unknown") reviewQuestions.push("AMB-19: Confirm who should receive notices for children or persons with disability, and which channel to use. The tool does not choose recipients.");
   if (r.jointFiduciaries === "yes") reviewQuestions.push("AMB-20: Agree who prepares and sends notices when several organisations act as fiduciaries. The tool does not assign legal responsibility.");
   if (r.encryption !== "unknown") reviewQuestions.push("AMB-05: Encryption is recorded as context; it does not automatically remove the need to consider notices.");
