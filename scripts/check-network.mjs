@@ -254,6 +254,8 @@ async function main() {
       fs.writeFileSync(badFile, JSON.stringify(bad));
       await s("DOM.setFileInputFiles", { nodeId, files: [badFile] });
       check("import rejects an unknown field", await waitFor(`/Couldn't open this file..*principalNames: is not allowed/.test(document.querySelector(".status").textContent)`));
+      check("rejected import retains the current incident", await evaluate(
+        `document.getElementById("f-incidentId").value === "INC-CHECK-1"`));
     } else {
       check("import restores the exported record", false, "no exported file");
     }
