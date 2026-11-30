@@ -461,6 +461,46 @@
               "updatedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "corrective": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "cause",
+                  "safeguard",
+                  "dueAt",
+                  "evidence",
+                  "verifier",
+                  "verifiedAt"
+                ],
+                "properties": {
+                  "cause": {
+                    "type": "string"
+                  },
+                  "safeguard": {
+                    "type": "string"
+                  },
+                  "dueAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "verifier": {
+                    "type": "string"
+                  },
+                  "verifiedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                }
               }
             }
           }
@@ -936,6 +976,50 @@
               },
               "unknowns": {
                 "type": "string"
+              }
+            }
+          }
+        },
+        "closureEvents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "decision",
+              "at",
+              "role",
+              "reason",
+              "acceptance",
+              "outstanding"
+            ],
+            "properties": {
+              "decision": {
+                "enum": [
+                  "closed",
+                  "reopened"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "acceptance": {
+                "type": "string"
+              },
+              "outstanding": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }

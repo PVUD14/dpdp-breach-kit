@@ -1,3 +1,5 @@
+import { caseIsClosed } from "../core/closure";
+import { closurePanel, correctivePanel } from "./closure";
 import { vendorSummary } from "../core/vendor";
 import { vendorExportPanel, vendorImportPanel } from "./vendor";
 import { recordDelivery } from "../core/communications";
@@ -187,14 +189,21 @@ export function mountWorkspace(root: HTMLElement, api: {
       r.reviewedAt = practiceNow(r); r.history.push({ at: r.reviewedAt, description: "Review of current answers recorded by role: " + r.reviewerRole });
       markDirty(); api.changed(); api.say("Review recorded. Later edits will require a fresh review.");
     });
+    const closed = caseIsClosed(r);
+    const afterDecision = (message: string, id: string) => {
+      change(message); renderDetails();
+      const section = document.getElementById(id) as HTMLDetailsElement | null;
+      if (section) { section.open = true; section.querySelector("summary")?.focus(); }
+      api.say(message);
+    };
     const tasks = node("div");
     for (const task of r.actions) {
       const row = node("div", "", { class: "response-task" });
       const status = node("select", "", { id: `task-${task.id}` });
       for (const [value, label] of [["pending", "Pending"], ["in_progress", "In progress"], ["done", "Done"]]) status.append(node("option", label!, { value: value! }));
-      status.value = task.status;
-      status.addEventListener("change", () => { task.status = status.value as typeof task.status; task.updatedAt = practiceNow(r); change(`Action ${task.description}: ${task.status}.`); renderDetails(); document.getElementById(status.id)?.focus(); api.say(`Action updated: ${task.description}. Status: ${task.status.replaceAll("_", " ")}.`); });
-      row.append(node("label", `${task.description} — ${task.ownerRole || "Unassigned role"}`, { for: status.id }), status); tasks.append(row);
+      status.value = task.status; status.disabled = closed;
+      status.addEventListener("change", () => { if (closed) return; if (task.corrective) task.corrective.verifiedAt = null; task.status = status.value as typeof task.status; task.updatedAt = practiceNow(r); change(`Action ${task.description}: ${task.status}.`); renderDetails(); document.getElementById(status.id)?.focus(); api.say(`Action updated: ${task.description}. Status: ${task.status.replaceAll("_", " ")}.`); });
+      row.append(node("label", `${task.description} — ${task.ownerRole || "Unassigned role"}`, { for: status.id }), status, correctivePanel(task, closed, () => practiceNow(r), afterDecision, api.say)); tasks.append(row);
     }
     const description = node("input", "", { id: "new-action", type: "text", maxlength: "1000" });
     const owner = node("input", "", { id: "new-action-owner", type: "text", maxlength: "100" });
@@ -204,6 +213,7 @@ export function mountWorkspace(root: HTMLElement, api: {
       const added = description.value.trim();
       change("Added action: " + added); renderDetails(); document.getElementById("new-action")?.focus(); api.say(`Action added: ${added}.`);
     });
+    add.disabled = closed;
     const history = node("details", "", { class: "response-history" }); history.append(node("summary", `Activity / evidence log (${r.history.length})`));
     const log = node("ol"); for (const item of r.history) log.append(node("li", `${item.at}: ${item.description}`)); history.append(log);
     details.replaceChildren(node("h2", "Response decisions and actions"), node("p", "Use counts, role names and general descriptions. Review entries and activity history are self-reported."), fields,
@@ -216,7 +226,7 @@ export function mountWorkspace(root: HTMLElement, api: {
         if (panel) { panel.open = true; panel.querySelector("summary")?.focus(); }
         api.say(message);
       }, api.say), node("h3", "Action register"), tasks, node("label", "Next action or evidence reference", { for: description.id }), description,
-      node("label", "Owner role (no personal name)", { for: owner.id }), owner, add, history);
+      node("label", "Owner role (no personal name)", { for: owner.id }), owner, add, closurePanel(r, () => practiceNow(r), () => Boolean(api.incident()), afterDecision, api.say), history);
   }
   function render() {
     const r = api.response(); const incident = api.incident();

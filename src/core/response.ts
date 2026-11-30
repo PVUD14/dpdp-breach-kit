@@ -1,3 +1,4 @@
+import type { CorrectiveDetails, ClosureEvent } from "./closure";
 import type { VendorUpdate } from "./vendor";
 import type { Correspondence, DeliveryRevision, Dispatch, ReviewedNotice } from "./communications";
 import { deliveryEvidence } from "./delivery";
@@ -9,6 +10,7 @@ import { generateBoardReports } from "../generators/boardReports";
 import { generateDataPrincipalNotice } from "../generators/dataPrincipalNotice";
 
 export interface ResponseAction {
+  corrective?: CorrectiveDetails;
   id: string;
   description: string;
   ownerRole: string;
@@ -16,6 +18,7 @@ export interface ResponseAction {
   updatedAt: string;
 }
 export interface ResponseState {
+  closureEvents?: ClosureEvent[];
   vendorUpdates?: VendorUpdate[];
   noticeVersions?: ReviewedNotice[];
   dispatches?: Dispatch[];

@@ -1,3 +1,4 @@
+import { closureIssues } from "./closure";
 import type { VendorUpdate } from "./vendor";
 import { correspondenceIssues } from "./communications";
 import schema from "./incident.schema.json";
@@ -154,7 +155,7 @@ export function validateIncident(input: unknown): ValidationResult {
   }
   if (!errors.length) {
     const response = (input as Incident).response;
-    if (response) errors.push(...correspondenceIssues(response));
+    if (response) errors.push(...correspondenceIssues(response), ...closureIssues(response));
   }
   return errors.length === 0 ? { ok: true, incident: input as Incident } : { ok: false, errors };
 }

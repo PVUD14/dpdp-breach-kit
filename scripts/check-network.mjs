@@ -334,6 +334,19 @@ async function main() {
     await clickButton('Add action');
     check('new action is announced', await evaluate(`document.querySelector('.status').textContent.includes('Action added: Confirm affected data')`));
     check('response action appears', await evaluate(`document.querySelector('.response-task').textContent.includes('Confirm affected data')`));
+    const decideClosure = (reason, acceptance) => evaluate(`(() => {
+      const form = document.querySelector("#incident-closure form");
+      form.elements.namedItem("role").value = "Response lead";
+      form.elements.namedItem("reason").value = ${JSON.stringify(reason)};
+      if (form.elements.namedItem("acceptance")) form.elements.namedItem("acceptance").value = ${JSON.stringify(acceptance)};
+      form.requestSubmit();
+    })()`);
+    await decideClosure("Customer updated", "");
+    check("closure requires acceptance of outstanding actions", await evaluate(`document.querySelector(".status").textContent.includes("outstanding actions")`));
+    await decideClosure("Customer updated", "Remaining work owned by the IT lead");
+    check("reviewer closes the incident and saves accepted risks", await evaluate(`document.querySelector("#incident-closure").textContent.includes("Remaining work owned by the IT lead")`));
+    await decideClosure("Vendor provided new facts", "");
+    check("reviewer can reopen a closed incident", await evaluate(`document.querySelector("#incident-closure").textContent.includes("reopened by Response lead")`));
     await clickButton('Download response pack');
     check('response pack download is announced', await evaluate(`document.querySelector('.status').textContent.includes('Response pack download requested')`));
     for (let t = 0; t < 3000 && !fs.readdirSync(downloads).some(f => f.endsWith('.response-pack.txt')); t += 100) await sleep(100);

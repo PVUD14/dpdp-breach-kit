@@ -1,3 +1,4 @@
+import { actionRecord, closureSummary } from "../core/closure";
 import { vendorSummary } from "../core/vendor";
 import { communicationsText } from "../core/communications";
 import type { Incident } from "../core/types";
@@ -39,7 +40,8 @@ export function responsePack(incident: Incident, now: string): string {
     `Review notes: ${r.reviewNote || "[NOT PROVIDED]"}`, "Review entries are self-reported, not proof of approval.",
     ...(communicationsText(r).length ? ["", "REVIEWED COMMUNICATIONS AND DELIVERY HISTORY", ...communicationsText(r)] : []),
     ...(r.vendorUpdates?.length ? ["", "VENDOR UPDATES", ...r.vendorUpdates.map(update => vendorSummary(update, incident))] : []),
-    "", "ACTION REGISTER", ...r.actions.map(t => `[${t.status}] ${t.description} | Owner role: ${t.ownerRole || "unassigned"} | Updated: ${t.updatedAt}`),
+    "", "ACTION REGISTER", ...r.actions.map(actionRecord),
+    ...(r.closureEvents?.length ? ["", "INCIDENT CLOSURE HISTORY", ...r.closureEvents.map(closureSummary)] : []),
     "", "ACTIVITY / EVIDENCE REFERENCES (editable record, not a tamper-proof audit trail)", ...r.history.map(h => `${h.at}: ${h.description}`),
     ...draftTabs(incident).flatMap(d => ["", "=".repeat(60), d.label.toUpperCase(), d.text]),
     ...(r.practice ? ["", "PRACTICE DEBRIEF", `Scenario: ${r.practice.scenario}; inject index: ${r.practice.step}`,
