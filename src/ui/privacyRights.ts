@@ -56,6 +56,7 @@ export function rightsModule(section: HTMLElement, api: PrivacyUI, download: Dow
   }, api.say); section.append(intake);
   for (const item of api.read().rightsCases ?? []) {
     const entry = node("details"), last = item.events.at(-1), status = last?.stage ?? "received";
+    entry.dataset["record"] = item.request.id;
     entry.append(node("summary", [item.request.kind, item.request.id, status].join(" • ")));
     for (const value of ["Service: " + item.request.service, "Account reference: " + item.request.subjectRef,
       "Request: " + (item.request.details || "unspecified"), ...(item.request.kind === "nomination" ? ["Nominee: " + item.request.nomineeRef] : []),

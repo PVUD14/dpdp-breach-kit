@@ -57,6 +57,7 @@ export function obligationModule(section: HTMLElement, api: PrivacyUI) {
   const detail = node("section"); detail.append(node("h3", "Assessment register"));
   for (const row of [...rows].sort((a, b) => a.reviewDue.localeCompare(b.reviewDue))) {
     const group = node("details"), caption = results.find(([key]) => key === row.result)![1];
+    group.dataset["record"] = row.id;
     group.append(node("summary", title(row) + " · " + caption + " · review " + row.reviewDue),
       node("p", "Responsible role: " + row.owner + ". Assessment date: " + row.reviewedOn),
       node("p", "Reason: " + (row.basis || "To be assessed")), node("p", "Evidence: " + (row.evidence || "To be collected")),

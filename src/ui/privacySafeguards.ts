@@ -28,7 +28,7 @@ export function safeguardsModule(host: HTMLElement, api: PrivacyUI, incident: ()
   host.append(create);
 
   for (const c of register.controls) {
-    const details = node("details");
+    const details = node("details"); details.dataset["record"] = c.id;
     const reviews = register.reviews.filter(r => r.controlId === c.id).sort((a,b) => Date.parse(a.at) - Date.parse(b.at));
     const latest = reviews.at(-1), scope = w.inventory.find(p => p.id === c.purposeId)!;
     details.append(node("summary", [c.control, c.processor || "Internal team", latest?.outcome ?? "Awaiting review"].join(" · ")));

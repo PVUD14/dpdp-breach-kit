@@ -35,6 +35,7 @@ export function retentionModule(section: HTMLElement, api: PrivacyUI) {
   }
   for (const job of state.erasureJobs ?? []) {
     const card = node("details"), held = activeHold(job);
+    card.dataset["record"] = job.id;
     card.append(node("summary", job.scopeRef + " · " + erasureStatus(job)), node("p", [job.id,job.rule,job.owner,job.dueAt].join(" • ")));
     const allConfirmed = job.targets.every(t => targetState(job,t) === "confirmed");
     if (held || !allConfirmed) {

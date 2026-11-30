@@ -73,7 +73,7 @@ export function consentModule(host: HTMLElement, api: PrivacyUI, download: (name
 
   for (const e of records.events) {
     const n = records.notices.find(item => item.id === e.noticeId)!;
-    const detail = node("details"); detail.append(node("summary", [caption(n), e.subjectRef, e.action, e.at].join(" · ")));
+    const detail = node("details"); detail.dataset["record"] = e.id; detail.append(node("summary", [caption(n), e.subjectRef, e.action, e.at].join(" · ")));
     detail.append(node("p", "Request " + e.id + " · Verified by " + e.operator + " · " + e.evidence));
     const results = records.deliveries.filter(result => result.eventId === e.id);
     const statuses = e.destinations.map(destination => {

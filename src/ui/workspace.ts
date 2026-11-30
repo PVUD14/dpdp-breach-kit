@@ -104,6 +104,7 @@ export function mountWorkspace(root: HTMLElement, api: {
   }
   function deliveryRegister(r: ResponseState) {
     const panel = node("details");
+    panel.id = "review-delivery-groups";
     panel.append(node("summary", "Notification delivery register"), node("p",
       "Use a separate, non-overlapping group for each notice batch. Update its cumulative counts after retries. Enter counts and references only."));
     const rows = r.deliveryGroups ?? [];
@@ -158,7 +159,9 @@ export function mountWorkspace(root: HTMLElement, api: {
       change("Saved delivery group: " + name); renderDetails(); api.say("Delivery group saved.");
     });
     const list = node("ul");
-    for (const row of rows) list.append(node("li", deliveryOutcome(row)));
+    for (const row of rows) {
+      const entry = node("li", deliveryOutcome(row)); entry.tabIndex = -1; entry.dataset["group"] = row.group; list.append(entry);
+    }
     panel.append(list, editor); return panel;
   }
   function renderDetails() {

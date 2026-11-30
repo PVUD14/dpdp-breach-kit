@@ -501,6 +501,10 @@ async function main() {
     check("conditional review stays undetermined until the reviewer supplies a decision and evidence", await evaluate(
       `[...document.querySelectorAll("#privacy-operations details summary")].some(s => s.textContent.includes("Significant Data Fiduciary · Organisation · Needs assessment"))`));
     await clickButton("Export privacy workspace");
+    await clickButton("Accountability");
+    check("dashboard counts outstanding erasure destinations", await evaluate(`[...document.querySelectorAll("#privacy-operations summary")].some(s => s.textContent === "Unconfirmed erasure destinations (1)")`));
+    await evaluate(`[...document.querySelectorAll("#privacy-operations details")].find(d => d.querySelector("summary").textContent.startsWith("Unconfirmed erasure")).querySelector("button").click()`);
+    check("dashboard opens the originating erasure job", await evaluate(`document.querySelector("#privacy-operations details[open] summary")?.textContent.includes("Fictional receipts")`));
     const privacyFile = path.join(downloads, "privacy-workspace.json");
     for (let t = 0; t < 5000 && !fs.existsSync(privacyFile); t += 100) await sleep(100);
     check("privacy backup contains the independently saved purpose", fs.existsSync(privacyFile) && JSON.parse(fs.readFileSync(privacyFile, "utf8")).inventory[0]?.serviceId === "svc");

@@ -273,10 +273,18 @@ export function mountApp(root: HTMLElement): void {
   const privacyRoot = el("section", { id: "privacy-operations", "aria-label": "Privacy operations" });
   privacyRoot.hidden = true; root.after(privacyRoot);
   const openPrivacy = el("button", { type: "button", class: "secondary" }, "Open privacy operations");
-  root.querySelector(".app-footer")!.prepend(openPrivacy);
+  root.querySelector(".app-header-inner")!.append(openPrivacy);
   const leavePrivacy = () => { privacyRoot.hidden = true; root.hidden = false; openPrivacy.focus(); };
   const incidentCategories = () => (state.form.values["dataCategories"] ?? "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  mountPrivacyWorkspace(privacyRoot, { incident: () => hasSession ? state.incident : null, leave: leavePrivacy, categories: incidentCategories, download: saveFile,
+  mountPrivacyWorkspace(privacyRoot, { openDelivery: group => {
+    leavePrivacy(); setReviewer(true);
+    const panel = document.getElementById("review-delivery-groups") as HTMLDetailsElement | null;
+    if (panel) {
+      panel.open = true;
+      const row = [...panel.querySelectorAll<HTMLElement>("[data-group]")].find(el => el.dataset["group"] === group);
+      (row ?? panel.querySelector("summary"))?.focus();
+    }
+  }, incident: () => hasSession ? state.incident : null, leave: leavePrivacy, categories: incidentCategories, download: saveFile,
     apply: (purpose, confirmed) => {
       leavePrivacy();
       if (!hasSession) startIncident(null);

@@ -1,4 +1,6 @@
 import type { Incident } from "../core/types";
+import { accountabilityView } from "./accountability";
+import type { FollowUp } from "../privacy/accountability";
 import { obligationModule } from "./privacyObligations";
 import { safeguardsModule } from "./privacySafeguards";
 import { retentionModule } from "./privacyRetention";
@@ -36,6 +38,7 @@ export interface PrivacyUI {
 
 interface IncidentBridge {
   incident(): Incident | null;
+  openDelivery(group: string): void;
   categories(): string[];
   apply(purpose: ProcessingPurpose, checked: string[]): void;
   leave(): void;
@@ -118,6 +121,15 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
     ["Rights and grievances", host => rightsModule(host, api, bridge.download)],
     ["Purpose notices and consent", host => consentModule(host, api, bridge.download)],
   ];
+  modules.push(["Accountability", host => accountabilityView(host, api.read(), bridge.incident(), openRecord)]);
+  function openRecord(row: FollowUp) {
+    if (row.module === "Incident") { bridge.openDelivery(row.id); return; }
+    const index = modules.findIndex(([name]) => name === row.module);
+    if (index < 0) return;
+    activeModule = index; render();
+    const item = [...content.querySelectorAll<HTMLDetailsElement>("details[data-record]")].find(el => el.dataset["record"] === row.id);
+    if (item) { item.open = true; item.querySelector("summary")?.focus(); item.scrollIntoView({ block: "nearest" }); }
+  }
   const navigation = node("nav"); navigation.setAttribute("aria-label", "Privacy operations modules");
   let activeModule = 0;
   function render() {
