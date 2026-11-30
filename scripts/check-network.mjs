@@ -288,12 +288,23 @@ async function main() {
       `document.querySelector(".response-details").textContent.includes("100 targeted | 106 attempts | 96 delivered | 4 unresolved failures | 0 unknown")`));
     await evaluate(`(() => {
       const form = document.querySelector("#communications-record form");
+      const choice = [...form.querySelectorAll("label")].find(l => l.textContent.startsWith("Template language")).control;
+      choice.value = "Hindi"; choice.dispatchEvent(new Event("change"));
+      [...form.querySelectorAll("button")].find(b => b.textContent === "Preview notice template").click();
+    })()`);
+    check("Hindi template previews recipient wording before editing", await evaluate(
+      `document.querySelector("#communications-record fieldset pre").textContent.includes("आपके व्यक्तिगत डेटा") && !document.querySelector("#communications-record textarea").value`));
+    await clickButton("Use preview in wording editor");
+    check("template can be loaded into the reviewer editor", await evaluate(
+      `document.querySelector("#communications-record textarea").value.includes("आपके व्यक्तिगत डेटा")`));
+    await evaluate(`(() => {
+      const form = document.querySelector("#communications-record form");
       const value = (label, v) => { [...form.querySelectorAll("label")].find(l => l.textContent.startsWith(label)).control.value = v; };
       value("Version label", "EX-1"); value("Reviewed language", "English"); value("Reviewing role", "Privacy reviewer");
       value("Exact wording", "Fictional reviewed wording"); form.requestSubmit();
     })()`);
     check("approved wording is retained in communication history", await evaluate(
-      `document.querySelector("#communications-record pre").textContent.includes("Fictional reviewed wording")`));
+      `document.querySelector("#communications-record details pre").textContent.includes("Fictional reviewed wording")`));
     await evaluate(`(() => {
       const form = [...document.forms].find(f => f.textContent.includes("Download vendor update"));
       for (const [name, value] of Object.entries({ incidentId: "INC-CHECK-1", source: "Vendor A", updateId: "revision-1", service: "Billing" }))

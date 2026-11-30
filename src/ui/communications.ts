@@ -1,3 +1,4 @@
+import { noticeTemplateLanguages, previewNoticeTemplate, type TemplateLanguage } from "../generators/noticeTemplates";
 import type { Incident } from "../core/types";
 import { communicationsText, correspondenceIssues, type Audience, type Correspondence } from "../core/communications";
 import type { ResponseState } from "../core/response";
@@ -61,6 +62,41 @@ export function communicationPanel(r: ResponseState, incident: () => Incident | 
     wording.value = draftTabs(current).find(d => d.kind === (kind.value === "people" ? "data_principal_notice" : kind.value))?.text ?? "";
     wording.focus();
   });
+  const catalogue = element("fieldset");
+  catalogue.append(element("legend", "Plain-language notice templates for affected people"));
+  const choices = element("select");
+  for (const item of noticeTemplateLanguages) choices.add(new Option(item === "Hindi" ? "Hindi (draft translation)" : item, item));
+  const labelledChoice = element("label", "Template language ");
+  labelledChoice.append(choices);
+  const summary = element("p");
+  const preview = element("pre"); preview.className = "communications-history";
+  const show = element("button", "Preview notice template"), use = element("button", "Use preview in wording editor");
+  show.type = "button"; use.type = "button";
+  function clearPreview() {
+    preview.textContent = "";
+    use.disabled = true;
+    summary.textContent = choices.value === "Hindi"
+      ? "Draft Hindi translation. A fluent reviewer must translate the recorded facts, check the wording and approve the final text."
+      : "Confirm the recorded facts, current mitigation and business contact before approving the final wording.";
+  }
+  clearPreview();
+  choices.addEventListener("change", clearPreview);
+  kind.addEventListener("change", () => { catalogue.hidden = kind.value !== "people"; clearPreview(); });
+  show.addEventListener("click", () => {
+    const current = incident();
+    if (!current) { clearPreview(); say("Resolve invalid incident inputs before previewing a template."); return; }
+    preview.textContent = previewNoticeTemplate(current, choices.value as TemplateLanguage);
+    preview.lang = choices.value === "Hindi" ? "hi" : "en";
+    use.disabled = false;
+  });
+  use.addEventListener("click", () => {
+    if (!preview.textContent) return;
+    if (wording.value && !window.confirm("Replace the wording in the editor with this preview?")) return;
+    wording.value = preview.textContent; language.value = choices.value;
+    wording.focus();
+  });
+  catalogue.append(labelledChoice, summary, show, preview, use);
+  review.append(catalogue);
   review.append(draft, wrap);
   onSave(review, "Save approved notice version", () => {
     const at = localIstToIso(approved.value);
