@@ -1,5 +1,5 @@
 import https from "node:https";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -7,8 +7,14 @@ import { openStore, decodeKey, RequestError } from "./store.mjs";
 import { workspaceApi } from "./api.mjs";
 
 const defaultMaxRecordBytes = 1_000_000;
-const roles = new Set(["reader","editor","custodian"]);
+const roles = new Set(["reader","editor","custodian","reviewer"]);
 const base = new URL("./",import.meta.url);
+const assessmentAssets = new Map([
+  ["/assessment/", [new URL("assessment.html", base), "text/html; charset=utf-8"]],
+  ["/assessment/app.js", [new URL("../dist/shared/assessment.js", base), "application/javascript"]],
+  ["/assessment/styles.css", [new URL("../dist/shared/assessment.css", base), "text/css"]],
+  ["/assessment/guide/assessment-sources.html", [new URL("../public/guide/assessment-sources.html", base), "text/html; charset=utf-8"]],
+]);
 
 export function configFromFile(path) {
   const absolute = resolve(path), dir = dirname(absolute);
@@ -38,12 +44,18 @@ export function sharedServer(c, validators) {
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
     res.setHeader("Referrer-Policy","no-referrer");
-    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     try {
       const cert = req.socket.getPeerCertificate(), fp = cert.raw ? createHash("sha256").update(cert.raw).digest("hex") : "";
       const principal = c.principals.get(fp);
       if (!req.socket.authorized || !principal) throw new RequestError(403,"Certificate unavailable to this service.");
       const path = req.url, method = req.method;
+      if (method === "GET" && path === "/assessment") { res.writeHead(302, { Location: "/assessment/" }); res.end(); return; }
+      if (method === "GET" && assessmentAssets.has(path)) {
+        const [file, type] = assessmentAssets.get(path);
+        if (!existsSync(file)) throw new RequestError(503, "Build the application before opening the shared assessment workspace.");
+        res.setHeader("Content-Type", type); res.end(readFileSync(file)); return;
+      }
       if (method === "GET" && (path === "/" || path === "/client.js")) {
         res.setHeader("Content-Type",path === "/" ? "text/html; charset=utf-8" : "application/javascript");
         res.end(path === "/" ? shell : script); return;

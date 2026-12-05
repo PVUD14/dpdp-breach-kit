@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shared DPDP records</title><script type="module" src="/client.js"></script></head>
 <body><main><h1>Shared DPDP records</h1><p id="identity"></p>
+<p><a href="/assessment/">Open company readiness workspace with direct saving and team discussion</a></p>
 <p>Download a record for local editing in Breach Guide. Keep the displayed revision reference to upload the result.</p>
 <div><label>Record <select id="records"></select></label> <button id="refresh">Refresh first page</button> <button id="more-records" disabled>Next records</button> <button id="download">Download selected record</button></div>
 <p><label>Revision reference <input id="reference" placeholder="Record UUID @ revision"></label></p>
@@ -9,4 +10,13 @@
 <fieldset id="policy"><legend>Retention decisions</legend>
 <label>Authority or evidence reference <input id="evidence"></label> <label>Retention deadline in UTC <input id="expiry" placeholder="2028-05-01T00:00:00.000Z"></label>
 <button id="hold">Record hold</button> <button id="release">Release hold</button> <button id="retain">Set deadline</button> <button id="purge">Purge expired record</button></fieldset>
+<section aria-label="Assessment review"><h2>Assessment review</h2>
+<p>Load the selected workspace to inspect its scope, control tests and evidence references. An independent reviewer or custodian can record a decision with their certificate identity. Any later upload requires a fresh review.</p>
+<button id="load-review">Load assessment for review</button><p id="review-identity"></p>
+<label>Assessment <select id="review-assessment"></select></label>
+<details><summary>Assessment content and outstanding checks</summary><pre id="review-content"></pre></details>
+<fieldset id="review-actions" disabled><legend>Authenticated decision</legend>
+<label>Decision <select id="review-decision"><option value="changes_requested">Request changes</option><option value="approve">Approve recorded assessment</option></select></label>
+<label>Review conclusion <textarea id="review-note" maxlength="2000"></textarea></label><button id="submit-review">Record review decision</button></fieldset>
+<h3>Authenticated review history</h3><pre id="review-receipts"></pre><button id="export-reviews" disabled>Download review receipts</button></section>
 <button id="audit">View change history</button> <button id="more-history" disabled>Next changes</button><p id="status" role="status"></p><pre id="history"></pre></main></body></html>

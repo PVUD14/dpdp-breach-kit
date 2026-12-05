@@ -2,6 +2,7 @@ import type { PrivacyWorkspace } from "./model";
 import { rightsDueAt } from "./rights";
 import { activeHold, targetState } from "./retention";
 import type { Incident } from "../core/types";
+import { assessmentBlockers, assessmentSummary } from "./assessment";
 
 export interface FollowUp {
   module: string;
@@ -41,6 +42,15 @@ export function accountability(workspace: PrivacyWorkspace, incident: Incident |
       details: [incident?.incidentId, group.failed + " failed", unknown + " unknown", group.reference].filter(Boolean).join(" · ") });
   }
   const todayIst = new Date(when + 330 * 60_000).toISOString().slice(0, 10);
+  const assessments: FollowUp[] = [];
+  const previousIds = new Set(workspace.assessments?.map(a => a.previousId));
+  for (const run of workspace.assessments ?? []) {
+    if (previousIds.has(run.id)) continue;
+    const summary = assessmentSummary(run, todayIst, workspace.inventory);
+    if (assessmentBlockers(run, todayIst, workspace.inventory, false, workspace).length || !run.signoff) assessments.push({ module: "Assessment", id: run.id,
+      title: run.title + " · " + (run.profile.organisation || "Scope pending"),
+      details: `${summary.unassessed} not assessed · ${summary.gaps} gaps · ${summary.pending} evidence reviews · ${summary.openFindings.length} open findings` });
+  }
   for (const control of workspace.safeguards?.controls ?? []) {
     const latest = workspace.safeguards?.reviews.filter(r => r.controlId === control.id)
       .sort((a,b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
@@ -57,6 +67,7 @@ export function accountability(workspace: PrivacyWorkspace, incident: Incident |
       details: [row.result, row.nextAction, "review " + row.reviewDue].join(" · ") });
   }
   return [
+    { label: "Assessments requiring attention", unit: "assessments", rows: assessments },
     { label: "Overdue rights requests", unit: "requests", rows: requests },
     { label: "Unconfirmed erasure destinations", unit: "destinations", rows: erasures },
     { label: "Open processor actions", unit: "actions", rows: processors },

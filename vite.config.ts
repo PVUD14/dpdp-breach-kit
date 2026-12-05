@@ -8,7 +8,9 @@ const test = {
 // `vite build` builds the library (src/index.ts); `--mode app` builds the static intake page
 // (index.html) into dist/app with relative paths and nothing inlined, to satisfy its CSP.
 export default defineConfig(({ mode }) =>
-  mode === "app"
+  mode === "shared"
+    ? { publicDir: false, build: { outDir: "dist/shared", lib: { entry: "shared/assessment-client.ts", formats: ["es"], fileName: () => "assessment.js", cssFileName: "assessment" }, sourcemap: false }, test }
+    : mode === "app"
     ? {
         base: "./",
         build: {

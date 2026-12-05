@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Company readiness workspace</title><link rel="stylesheet" href="/assessment/styles.css"><script type="module" src="/assessment/app.js"></script></head>
+<body><main id="privacy-operations" class="privacy-workspace shared-assessment">
+<h1>Company DPDP readiness</h1><p id="shared-identity"></p><p>Save each completed form to synchronise it with the encrypted company workspace. Other team members can open the saved revision using their authorised certificate.</p>
+<p><a href="/">Shared records and authenticated approvals</a></p>
+<div class="assessment-toolbar"><label>Workspace <select id="shared-records"></select></label><button id="shared-refresh">Refresh first page</button><button id="shared-next" disabled>Next workspaces</button><button id="shared-open">Open selected workspace</button><button id="shared-create" disabled>Create company workspace</button></div>
+<p id="shared-save-status" role="status">Connecting…</p><p id="shared-status" role="status"></p>
+<div class="assessment-toolbar"><button id="shared-retry" disabled>Retry saving</button><button id="shared-reload" disabled>Reload saved workspace</button><button id="shared-export" disabled>Download current workspace</button><label>Import workspace <input id="shared-import" type="file" accept=".json,application/json" disabled></label></div>
+<div id="shared-encryption"></div>
+<nav aria-label="Company workspace sections"><button id="shared-assessment-tab">Assessment</button><button id="shared-inventory-tab">Processing inventory</button></nav>
+<section id="shared-content"></section>
+</main></body></html>

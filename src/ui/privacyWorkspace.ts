@@ -7,6 +7,8 @@ import { safeguardsModule } from "./privacySafeguards";
 import { retentionModule } from "./privacyRetention";
 import { rightsModule } from "./privacyRights";
 import { consentModule } from "./privacyConsent";
+import { createAssessmentModule } from "./privacyAssessment";
+import { secureWorkspaceControls } from "./secureWorkspace";
 import { emptyPrivacyWorkspace, inventoryPrefill, maxWorkspaceBytes, parsePrivacyWorkspace, validatePrivacyWorkspace,
   type PrivacyWorkspace, type ProcessingGround, type ProcessingPurpose } from "../privacy/model";
 
@@ -35,6 +37,10 @@ export interface PrivacyUI {
   read(): PrivacyWorkspace;
   write(next: PrivacyWorkspace): boolean;
   say(message: string): void;
+  setDraftCheck?(check: () => boolean): void;
+  readOnly?(): boolean;
+  externalDraft?(): boolean;
+  discussion?(host: HTMLElement, assessmentId: string, questionId: string): void;
 }
 
 interface IncidentBridge {
@@ -46,7 +52,7 @@ interface IncidentBridge {
   download(filename: string, text: string, mime: string): void;
 }
 
-function inventoryModule(section: HTMLElement, api: PrivacyUI, bridge: IncidentBridge) {
+export function inventoryModule(section: HTMLElement, api: PrivacyUI, bridge: IncidentBridge) {
   section.append(node("h2", "Processing inventory"));
   const editor = node("form");
   const rows = api.read().inventory;
@@ -108,17 +114,21 @@ function inventoryModule(section: HTMLElement, api: PrivacyUI, bridge: IncidentB
 
 export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge): void {
   let record = emptyPrivacyWorkspace(), dirty = false, revision = 0, latestImport = 0;
+  let draftCheck = () => false;
+  const mayLeave = () => !draftCheck() || window.confirm("Discard unsaved assessment form edits? Save the form first to keep them.");
   const title = node("h1", "Privacy operations"); title.tabIndex = -1;
   const status = node("p"); status.setAttribute("role", "status");
   const content = node("section"), toolbar = node("div");
   const say = (message: string) => { status.textContent = message; };
-  const api: PrivacyUI = { read: () => record, say, write: next => {
+  const api: PrivacyUI = { read: () => record, say, setDraftCheck: check => { draftCheck = check; }, write: next => {
     const issue = validatePrivacyWorkspace(next);
     if (issue) { say(issue); return false; }
     if (new Blob([JSON.stringify(next, null, 2)]).size > maxWorkspaceBytes) { say("The workspace exceeds the 1 MB backup limit."); return false; }
     record = next; revision++; dirty = true; render(); return true;
   }};
+  const assessment = createAssessmentModule(api, bridge.download);
   const modules: [string, (host: HTMLElement) => void][] = [
+    ["Assessment", host => assessment.render(host)],
     ["Processing inventory", host => inventoryModule(host, api, bridge)],
     ["Safeguards and processors", host => safeguardsModule(host, api, bridge.incident)],
     ["Conditional obligations", host => obligationModule(host, api)],
@@ -131,23 +141,26 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
     if (row.module === "Incident") { bridge.openDelivery(row.id); return; }
     const index = modules.findIndex(([name]) => name === row.module);
     if (index < 0) return;
+    if (row.module === "Assessment") assessment.open(row.id);
     activeModule = index; render();
     const item = [...content.querySelectorAll<HTMLDetailsElement>("details[data-record]")].find(el => el.dataset["record"] === row.id);
     if (item) { item.open = true; item.querySelector("summary")?.focus(); item.scrollIntoView({ block: "nearest" }); }
   }
   const navigation = node("nav"); navigation.setAttribute("aria-label", "Privacy operations modules");
-  let activeModule = 0;
+  let activeModule = 1;
   function render() {
+    draftCheck = () => false;
+    content.className = "";
     content.replaceChildren();
     for (const [i, link] of Array.from(navigation.children).entries()) link.setAttribute("aria-pressed", String(i === activeModule));
     modules[activeModule]![1](content);
   }
-  for (const [index, [name]] of modules.entries()) navigation.append(action(name, () => { activeModule = index; render(); }));
+  for (const [index, [name]] of modules.entries()) navigation.append(action(name, () => { if (!mayLeave()) return; activeModule = index; render(); }));
   navigation.hidden = modules.length < 2;
   root.classList.add("privacy-workspace");
   const picker = node("input"); picker.type = "file"; picker.accept = ".json,application/json"; picker.setAttribute("aria-label", "Privacy workspace backup"); picker.hidden = true;
   picker.addEventListener("change", async () => {
-    const file = picker.files?.[0]; picker.value = ""; if (!file) return;
+    const file = picker.files?.[0]; picker.value = ""; if (!file || !mayLeave()) return;
     const attempt = ++latestImport, start = revision;
     if (file.size > maxWorkspaceBytes) { say("Choose a privacy backup under 1 MB."); return; }
     try {
@@ -158,11 +171,18 @@ export function mountPrivacyWorkspace(root: HTMLElement, bridge: IncidentBridge)
       record = next; revision++; dirty = false; render(); say("Privacy workspace restored.");
     } catch (error) { if (attempt === latestImport) say(error instanceof Error ? error.message : "Could not restore the privacy workspace."); }
   });
-  toolbar.append(action("Return to breach guide", bridge.leave), action("Export privacy workspace", () => {
+  toolbar.append(action("Return to breach guide", () => { if (mayLeave()) { render(); bridge.leave(); } }), action("Export privacy workspace", () => {
+    if (draftCheck()) { say("Save the assessment form before exporting the workspace."); return; }
     bridge.download("privacy-workspace.json", JSON.stringify(record, null, 2), "application/json");
     dirty = false; say("Backup download requested. Confirm the file was saved.");
   }), action("Import privacy workspace", () => picker.click()), picker);
-  root.append(title, node("p", "Keep organisation-level records here using role names and references. Export this separate local workspace before closing."), toolbar, status, navigation, content);
-  window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  const encrypted = node("div");
+  secureWorkspaceControls(encrypted, { read: () => record, version: () => revision, hasDraft: () => draftCheck(), say, download: bridge.download,
+    replace(next) {
+      if (dirty && !window.confirm("Replace the current workspace? Save a backup first to keep current edits.")) return false;
+      record = next; revision++; latestImport++; dirty = false; render(); return true;
+    } });
+  root.append(title, node("p", "Keep organisation-level records here using role names and references. Export this separate local workspace before closing."), toolbar, encrypted, status, navigation, content);
+  window.addEventListener("beforeunload", e => { if (dirty || draftCheck()) { e.preventDefault(); e.returnValue = ""; } });
   render();
 }

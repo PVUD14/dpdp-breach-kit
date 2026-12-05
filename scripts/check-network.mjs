@@ -12,8 +12,12 @@
  * is unavailable (some Linux CI runners).
  *
  * Usage: npm run check:network   (builds dist/app first)
+ *        node scripts/check-network.mjs --assessment-only   (existing build)
  */
 import { checkSharedCheckout } from "./check-shared-checkout.mjs";
+import { checkAssessment } from "./check-assessment.mjs";
+import { checkReadiness } from "./check-readiness.mjs";
+import { checkSharedAssessment } from "./check-shared-assessment.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -152,14 +156,18 @@ async function main() {
     } else events.push(msg);
   };
   const send = (method, params = {}, sessionId) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, resolve);
+      const timeout = setTimeout(() => { pending.delete(id); reject(new Error("Browser command timed out: " + method + (params.expression ? " / " + params.expression.slice(0, 180) : ""))); }, 30_000);
+      pending.set(id, result => { clearTimeout(timeout); resolve(result); });
       ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
 
   const results = [];
-  const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), detail });
+  const check = (name, ok, detail = "") => {
+    results.push({ name, ok: Boolean(ok), detail });
+    if (process.env.CHECK_PROGRESS === "1") console.log(`${ok ? "PASS" : "FAIL"} ${name}${!ok && detail ? " — " + detail : ""}`);
+  };
 
   try {
     if (measureLoad) {
@@ -167,11 +175,12 @@ async function main() {
       await measureBrowser(send, `${origin}${BASE_PATH}/index.html`, version.Browser);
       return 0;
     }
+    if (!process.argv.includes("--assessment-only")) {
     const { result: { targetId } } = await send("Target.createTarget", { url: "about:blank" });
     const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
     const s = (method, params) => send(method, params, sessionId);
     for (const d of ["Network.enable", "Log.enable", "Runtime.enable", "Page.enable", "DOM.enable"]) await s(d);
-    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
     await send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"], origin });
 
     const evaluate = async (expression) => {
@@ -374,7 +383,14 @@ async function main() {
     })()`);
     await clickButton("Save to file");
     const largeFile = path.join(downloads,"LARGE-RECOVERY.incident.json");
-    for (let t = 0; t < 5000 && !fs.existsSync(largeFile); t += 100) await sleep(100);
+    // A final filename can exist before Chrome finishes writing its metadata. Wait for
+    // completion before creating a File snapshot, otherwise Windows can reject its read.
+    const largeDownloadComplete = () => {
+      const download = events.find(e => e.method === "Browser.downloadWillBegin" && e.params.suggestedFilename === "LARGE-RECOVERY.incident.json");
+      return download && events.some(e => e.method === "Browser.downloadProgress" && e.params.guid === download.params.guid && e.params.state === "completed");
+    };
+    for (let t = 0; t < 10000 && !largeDownloadComplete(); t += 100) await sleep(100);
+    check("large backup download completes before re-import", Boolean(largeDownloadComplete()));
     check("large UTF-8 backup is exported with recoverable content", fs.existsSync(largeFile) && fs.statSync(largeFile).size > 1000000);
     if (fs.existsSync(largeFile)) {
       const stillDirty = () => evaluate(`(() => { const e = new Event("beforeunload",{cancelable:true}); window.dispatchEvent(e); return e.defaultPrevented; })()`);
@@ -387,7 +403,8 @@ async function main() {
       await evaluate("window.confirm = () => false"); await clickButton("Recover this backup");
       check("declining recovery preserves edits",await evaluate(`document.getElementById("f-response-reviewNote").value === "Local edits"`));
       await evaluate("window.confirm = () => true"); await clickButton("Recover this backup");
-      check("trusted recovery restores every Unicode character",await waitFor(`document.getElementById("f-response-reviewNote").value === "अ".repeat(340000)`));
+      const recovered = await waitFor(`document.getElementById("f-response-reviewNote").value === "अ".repeat(340000)`, 10000);
+      check("trusted recovery restores every Unicode character", recovered, recovered ? "" : await evaluate(`document.querySelector(".status").textContent`));
       check("saved record is clean after recovery",!(await stillDirty()));
     }
     await clickButton('Start a new incident');
@@ -662,10 +679,14 @@ async function main() {
     const exceptions = logs.filter((e) => e.method === "Runtime.exceptionThrown");
     check("no page exceptions", exceptions.length === 0, exceptions.map((e) => e.params.exceptionDetails.text).join(" | "));
 
-    await checkSharedCheckout(send,check);
     console.log("Requests made by the page:");
     for (const u of requests) console.log(`  ${u.length > 100 ? `${u.slice(0, 100)}…` : u}`);
     console.log("");
+    }
+    await checkAssessment(send,check,origin + BASE_PATH,work,downloads,events);
+    await checkReadiness(send,check,origin + BASE_PATH,work,downloads,events);
+    await checkSharedCheckout(send,check);
+    await checkSharedAssessment(send,check,events);
   } finally {
     // Ask Chrome to exit cleanly; cleanup() kills it if it has not exited within 3 s.
     await Promise.race([send("Browser.close"), sleep(3000)]);

@@ -18,7 +18,11 @@ Start a fictional incident from the home screen, or select **Open privacy operat
 
 For a release exercise, work through the [fictional incident walkthrough](docs/VERSION-2-WALKTHROUGH.md). For operator configuration, see the [TSI adapter guide](docs/TSI-CONNECTOR.md) and [shared service guide](shared/README.md). Independent legal, fluent-language, novice-user, and assistive-technology reviews remain open.
 
+**Company DPDP readiness:** Select **Check company DPDP readiness** or open **Privacy operations → Assessment**. Start with company onboarding and plain-language guided questions, then use the readiness dashboard, suggested improvement plan and department assignments. The detailed review includes 26 questions with 93 checks, activity coverage, versioned evidence, findings, DPIA and reassessment. **Readiness records** adds nine structured review areas, including notices, retention calculations, conditional duties, rights quality and legal-source changes. Recorded operational gaps block approval. Keep local work with JSON or password-encrypted backups. The optional shared company workspace adds direct form saving, authenticated discussion and certificate-based approval. Readiness results are not legal certification. See the [Assessment guide](docs/ASSESSMENT.md).
+
 The shared service includes a [versioned workspace API](shared/README.md#workspace-api) for records, revision-checked updates and audit history. The [performance report](docs/PERFORMANCE.md) describes the load tests and how to reproduce them.
+
+**Management briefing:** [PDF](docs/management/DPDP-Readiness-Management-Brief.pdf) · [editable Word document](docs/management/DPDP-Readiness-Management-Brief.docx) · [text version](docs/management/DPDP-Readiness-Management-Brief.md). The briefing explains the application's purpose, features, departmental benefits, operating limits and a proposed company pilot.
 
 ## Start here
 

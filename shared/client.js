@@ -3,13 +3,20 @@ let maxBytes = 1_000_000;
 let checkoutGeneration = 0;
 let recordsRequest = 0, historyRequest = 0;
 let recordsCursor = null, historyCursor = null;
+let reviewCheckout = null, reviewRequest = 0;
+function resetReview() {
+  reviewRequest++; reviewCheckout = null; el("review-actions").disabled = true; el("export-reviews").disabled = true;
+  el("review-assessment").replaceChildren(); el("review-content").textContent = ""; el("review-receipts").textContent = "";
+  el("review-identity").textContent = ""; el("review-note").value = "";
+}
 function resetCheckout() {
+  resetReview();
   checkoutGeneration++;
   el("reference").value = "";
   el("file").value = "";
 }
 el("records").addEventListener("change", resetCheckout);
-el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; });
+el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; resetReview(); });
 const say = message => { el("status").textContent = message; };
 async function api(path, options={}) {
   const response = await fetch("/api/v1/" + path,{...options,headers:{"X-Workspace-Client":"1",...options.headers}});
@@ -36,11 +43,12 @@ async function refresh(cursor = null) {
   el("more-records").disabled = !recordsCursor;
   maxBytes = maxRecordBytes;
   el("identity").textContent = tenant + " · " + role;
-  el("editing").disabled = role === "reader"; el("policy").disabled = role !== "custodian";
+  el("editing").disabled = !["editor", "custodian"].includes(role); el("policy").disabled = role !== "custodian";
   selection.replaceChildren(...records.map(recordOption));
   const previous = records.find(r => r.id === selected);
   if (previous) selection.value = selected;
   if (el("reference").value && (!previous || el("reference").value !== previous.id + "@" + previous.revision)) resetCheckout();
+  if (reviewCheckout && (!previous || reviewCheckout.revision !== previous.revision)) resetReview();
 }
 function reference() {
   const parts = el("reference").value.trim().split(/\s*@\s*/);
@@ -114,4 +122,44 @@ async function showHistory(cursor = null) {
 }
 on("audit",showHistory);
 on("more-history",async () => { if (historyCursor) await showHistory(historyCursor); });
+function showReview() {
+  const selected = reviewCheckout?.assessments.find(a => a.id === el("review-assessment").value);
+  el("review-content").textContent = selected ? JSON.stringify({ blockers: selected.blockers, assessment: selected.run }, null, 2) : "No assessment rounds in this record.";
+  el("review-actions").disabled = !selected || !reviewCheckout.canReview;
+  el("review-note").value = "";
+}
+el("review-assessment").addEventListener("change", showReview);
+on("load-review", async () => {
+  const id = el("records").value; if (!id) throw Error("Select a privacy workspace first.");
+  resetReview(); const request = ++reviewRequest;
+  const data = await api("records/" + id + "/assessment-review");
+  if (request !== reviewRequest || el("records").value !== id) return;
+  reviewCheckout = data;
+  el("review-identity").textContent = data.identity.actor + " · " + data.identity.role + " · certificate " + data.identity.fingerprint + " · revision " + data.revision +
+    (data.held ? " · on hold" : data.independent ? "" : " · reviewer must differ from the last uploader");
+  el("review-assessment").replaceChildren(...data.assessments.map(a => new Option(a.title, a.id)));
+  el("review-receipts").textContent = data.receipts.length ? JSON.stringify(data.receipts, null, 2) : "No authenticated review decisions recorded.";
+  el("export-reviews").disabled = false; showReview();
+});
+on("submit-review", async () => {
+  const data = reviewCheckout, assessmentId = el("review-assessment").value;
+  if (!data || data.id !== el("records").value || !data.canReview || !assessmentId) throw Error("Load the assessment with an independent reviewer identity first.");
+  const note = el("review-note").value.trim(); if (!note) throw Error("Enter the review conclusion.");
+  const request = reviewRequest;
+  el("review-actions").disabled = true;
+  try {
+    const result = await api("records/" + data.id + "/assessment-review", { method: "POST", headers: { "Content-Type": "application/json", "If-Match": '"' + data.revision + '"' },
+      body: JSON.stringify({ assessmentId, decision: el("review-decision").value, note }) });
+    if (request !== reviewRequest) return;
+    resetCheckout(); await refresh();
+    say("Authenticated review recorded at revision " + result.revision + ". Load assessment again to view its receipt.");
+  } finally { if (request === reviewRequest) el("review-actions").disabled = !reviewCheckout?.canReview; }
+});
+on("export-reviews", () => {
+  if (!reviewCheckout) throw Error("Load an assessment first.");
+  const data = { recordId: reviewCheckout.id, recordRevision: reviewCheckout.revision, contentHash: reviewCheckout.contentHash, receipts: reviewCheckout.receipts,
+    verification: "This downloaded JSON is an editable copy. Verify decisions against the live shared service audit history." };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a"); link.href = url; link.download = "assessment-review-receipts.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 refresh().catch(error => say(error.message));

@@ -307,6 +307,12 @@ export function mountApp(root: HTMLElement): void {
   openPrivacy.addEventListener("click", () => {
     root.hidden = true; privacyRoot.hidden = false; privacyRoot.querySelector("h1")?.focus();
   });
+  const readiness = el("button", { type: "button", class: "primary" }, "Check company DPDP readiness");
+  readiness.addEventListener("click", () => {
+    openPrivacy.click();
+    [...privacyRoot.querySelectorAll<HTMLButtonElement>('nav[aria-label="Privacy operations modules"] button')].find(b => b.textContent === "Assessment")?.click();
+  });
+  root.querySelector(".response-launch")?.append(readiness);
   const modes = el("nav", { class: "mode-switcher", "aria-label": "Choose your workspace" });
   const simpleMode = el("button", { type: "button" }, "Your next steps");
   const reviewerMode = el("button", { type: "button" }, "For your reviewer");

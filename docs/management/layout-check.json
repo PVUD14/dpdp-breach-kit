@@ -1,0 +1,96 @@
+{
+  "pages": [
+    {
+      "page": 1,
+      "title": "Page 1: A clearer view of company privacy readiness",
+      "available": 932,
+      "used": 814,
+      "overflow": false
+    },
+    {
+      "page": 2,
+      "title": "Page 2: What the application is for",
+      "available": 932,
+      "used": 719,
+      "overflow": false
+    },
+    {
+      "page": 3,
+      "title": "Page 3: Who would use it",
+      "available": 932,
+      "used": 774,
+      "overflow": false
+    },
+    {
+      "page": 4,
+      "title": "Page 4: How a company assessment works",
+      "available": 932,
+      "used": 771,
+      "overflow": false
+    },
+    {
+      "page": 5,
+      "title": "Page 5: Features inside the Assessment module",
+      "available": 932,
+      "used": 785,
+      "overflow": false
+    },
+    {
+      "page": 6,
+      "title": "Page 6: Nine structured readiness review areas",
+      "available": 932,
+      "used": 818,
+      "overflow": false
+    },
+    {
+      "page": 7,
+      "title": "Page 7: Beyond the questionnaire",
+      "available": 932,
+      "used": 751,
+      "overflow": false
+    },
+    {
+      "page": 8,
+      "title": "Page 8: A practical company example",
+      "available": 932,
+      "used": 734,
+      "overflow": false
+    },
+    {
+      "page": 9,
+      "title": "Page 9: What management can monitor",
+      "available": 932,
+      "used": 785,
+      "overflow": false
+    },
+    {
+      "page": 10,
+      "title": "Page 10: Saving work and working as a team",
+      "available": 932,
+      "used": 752,
+      "overflow": false
+    },
+    {
+      "page": 11,
+      "title": "Page 11: Current status and practical limits",
+      "available": 932,
+      "used": 784,
+      "overflow": false
+    },
+    {
+      "page": 12,
+      "title": "Page 12: A proposed pilot and management decision",
+      "available": 932,
+      "used": 864,
+      "overflow": false
+    },
+    {
+      "page": 13,
+      "title": "Page 13: Glossary, evidence and reference material",
+      "available": 932,
+      "used": 865,
+      "overflow": false
+    }
+  ],
+  "externalRequests": []
+}

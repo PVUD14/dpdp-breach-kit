@@ -13,6 +13,7 @@ import { build } from "vite";
 import { sharedServer, configFromFile } from "../shared/server.mjs";
 import { archive } from "../shared/backup.mjs";
 import { openStore } from "../shared/store.mjs";
+import { completedScopeReview } from "../scripts/assessment-fixtures.mjs";
 
 async function checkGateway(send, config, data) {
   const api = "/api/v1";
@@ -138,7 +139,7 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   const validators = await import(pathToFileURL(join(bundle,"core.mjs")).href);
   const openssl = args => execFileSync("openssl",args,{cwd:dir,stdio:"ignore"});
   openssl(["req","-x509","-newkey","rsa:2048","-nodes","-days","2","-subj","/CN=Fixture CA","-keyout","ca.key","-out","ca.pem"]);
-  for (const [id,usage] of [["server","serverAuth"],["editor","clientAuth"],["reader","clientAuth"],["other","clientAuth"],["custodian","clientAuth"],["unknown","clientAuth"]]) {
+  for (const [id,usage] of [["server","serverAuth"],["editor","clientAuth"],["reader","clientAuth"],["other","clientAuth"],["custodian","clientAuth"],["unknown","clientAuth"],["reviewer","clientAuth"],["sameactor","clientAuth"]]) {
     openssl(["req","-new","-newkey","rsa:2048","-nodes","-subj","/CN="+id,"-keyout",id+".key","-out",id+".csr"]);
     await writeFile(join(dir,"extensions"),"basicConstraints=CA:FALSE\nextendedKeyUsage="+usage+"\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n");
     openssl(["x509","-req","-in",id+".csr","-CA","ca.pem","-CAkey","ca.key","-CAcreateserial","-days","2","-extfile","extensions","-out",id+".pem"]);
@@ -146,9 +147,9 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   const key = randomBytes(32), archiveKey = randomBytes(32);
   await writeFile(join(dir,"storage.hex"),key.toString("hex"));
   const principals = [];
-  for (const id of ["editor","reader","custodian","other"]) {
+  for (const id of ["editor","reader","custodian","other","reviewer","sameactor"]) {
     const fp = new X509Certificate(await readFile(join(dir,id+".pem"))).fingerprint256;
-    principals.push({fingerprint:fp,actor:id,role:id === "other" ? "editor" : id,tenant:id === "other" ? "tenant-b" : "tenant-a"});
+    principals.push({fingerprint:fp,actor:id === "sameactor" ? "editor" : id,role:id === "other" ? "editor" : id === "sameactor" ? "reviewer" : id,tenant:id === "other" ? "tenant-b" : "tenant-a"});
   }
   const configPath = join(dir,"config.json");
   await writeFile(configPath, JSON.stringify({tlsCert:"server.pem",tlsKey:"server.key",clientCA:"ca.pem",storageKey:"storage.hex",
@@ -222,5 +223,54 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   assert.deepEqual(history.map(e => e.action),["save","save","hold","release","retain","purge"]);
   assert.equal(history.at(-1).actor,"custodian");
   await t.test("v1 gateway enforces role and revision checks and returns complete tenant-scoped pages", () => checkGateway(send, config, data));
+  await t.test("authenticated assessment reviews bind independent identity, revision and content", async () => {
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const run = completedScopeReview(validators, today);
+    const workspace = { ...data, assessments: [run] }, endpoint = "/api/v1/records/" + randomUUID(), review = endpoint + "/assessment-review";
+    const approval = { assessmentId: "round", decision: "approve", note: "Independent evidence review" };
+    assert.equal((await send("editor", "PUT", endpoint, workspace, 0)).status, 200);
+    assert.equal((await send("reviewer", "PUT", endpoint, workspace, 1)).status, 403);
+    for (const identity of ["reader", "editor", "sameactor"]) assert.equal((await send(identity, "POST", review, approval, 1)).status, 403);
+    assert.equal((await send("other", "GET", review)).status, 404);
+    assert.equal((await send("reviewer", "POST", review, { ...approval, actor: "forged" }, 1)).status, 422);
+    assert.equal((await send("reviewer", "POST", review, approval)).status, 428);
+    assert.equal((await send("reviewer", "POST", review, approval, 0)).status, 409);
+    const initial = (await send("reviewer", "GET", review)).body;
+    assert.equal(initial.canReview, true); assert.deepEqual(initial.assessments[0].blockers, []);
+    assert.equal((await send("reviewer", "POST", review, approval, 1)).status, 200);
+    const receipt = (await send("reader", "GET", review)).body.receipts[0];
+    assert.equal(receipt.actor, "reviewer"); assert.equal(receipt.current, true); assert.equal(receipt.contentHash, initial.contentHash);
+    assert.equal(receipt.fingerprint, [...config.principals.values()].find(p => p.actor === "reviewer").fingerprint);
+    assert.ok(Number.isFinite(Date.parse(receipt.at))); assert.equal(receipt.reviewedRevision, 1);
+    // Even an identical re-upload requires a fresh review; uploaded bytes cannot carry trusted approvals.
+    assert.equal((await send("editor", "PUT", endpoint, workspace, 2)).status, 200);
+    assert.equal((await send("reader", "GET", review)).body.receipts[0].current, false);
+    workspace.assessments[0].answers[0].status = "gap";
+    assert.equal((await send("editor", "PUT", endpoint, workspace, 3)).status, 200);
+    assert.equal((await send("reviewer", "POST", review, approval, 4)).status, 422);
+    assert.equal((await send("reviewer", "POST", review, { ...approval, decision: "changes_requested" }, 4)).status, 200);
+    assert.equal((await send("custodian", "POST", endpoint + "/hold", { evidence: "Review hold" }, 5)).status, 200);
+    assert.equal((await send("reviewer", "POST", review, { ...approval, decision: "changes_requested" }, 6)).status, 409);
+    const audit = (await send("reader", "GET", "/api/history")).body.filter(e => e.id === endpoint.split("/").at(-1));
+    assert.deepEqual(audit.map(e => e.action), ["save", "assessment_review", "save", "save", "assessment_review", "hold"]);
+    const reloaded = openStore(config.database, config.storageKey, config.retentionDays);
+    try { assert.equal(reloaded.history("tenant-a").filter(e => e.action === "assessment_review").length, 2); } finally { reloaded.close(); }
+    const discussion = endpoint + "/discussion", comment = { assessmentId: "round", questionId: "security", text: "Please attach the access review." };
+    assert.equal((await send("reviewer", "POST", discussion, comment, 6)).status, 409);
+    assert.equal((await send("custodian", "POST", endpoint + "/release", { evidence: "Hold released" }, 6)).status, 200);
+    assert.equal((await send("reader", "POST", discussion, comment, 7)).status, 403);
+    assert.equal((await send("reviewer", "POST", discussion, { ...comment, actor: "someone else" }, 7)).status, 422);
+    assert.equal((await send("reviewer", "POST", discussion, { ...comment, questionId: "unknown" }, 7)).status, 422);
+    assert.equal((await send("reviewer", "POST", discussion, comment, 6)).status, 409);
+    assert.equal((await send("other", "GET", discussion)).status, 404);
+    assert.equal((await send("reviewer", "POST", discussion, comment, 7)).status, 200);
+    const comments = (await send("reader", "GET", discussion)).body.comments;
+    assert.equal(comments.length, 1); assert.equal(comments[0].actor, "reviewer"); assert.equal(comments[0].text, comment.text);
+    assert.equal(comments[0].fingerprint, receipt.fingerprint); assert.ok(Number.isFinite(Date.parse(comments[0].at)));
+    assert.equal((await send("editor", "GET", "/api/v1/identity")).body.actor, "editor");
+    assert.equal((await send("editor", "GET", "/assessment/")).status, 200);
+    assert.equal((await send("unknown", "GET", "/assessment/")).status, 403);
+    assert.equal((await send("editor", "GET", "/assessment/../../shared/server.mjs")).status, 404);
+  });
   await new Promise(r => server.close(r)); live = false;
 });

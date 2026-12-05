@@ -2,6 +2,8 @@
 
 The optional Node service stores incident backups and privacy workspaces for teams. Deploy it on an organisation-controlled HTTPS origin. Public practice and the static Breach Guide build continue to work independently. Staff download a single case or workspace, edit it locally in the existing app, then upload their revision.
 
+For company assessments, **Open company readiness workspace** launches `/assessment/`, where the assessment and inventory forms save directly to the service. It includes onboarding, guided questions, the readiness dashboard, improvement plans, departmental assignments and authenticated discussion. Save a completed form and check the confirmed revision before closing the page. Concurrent writes produce a conflict and preserve the local draft for download and reconciliation; they never silently replace a newer server revision. The application build now produces `dist/shared/assessment.js` and `dist/shared/assessment.css` alongside the static application and core library.
+
 ## Configure and run
 
 Use Node 22.13 or later, npm, a dedicated service account, and a filesystem that supports SQLite locking and hard links. Install and build the normal repository with `npm ci` and `npm run build`. Keep the database, certificates, keys and configuration outside any web-served directory. Restrict filesystem permissions to the service account. Initialise the parent data directory before starting.
@@ -43,10 +45,15 @@ The service exposes its versioned API on the same HTTPS origin as the operator i
 | Method | Endpoint | Response or action |
 | --- | --- | --- |
 | GET | `/api/v1/records` | Record metadata, tenant, role, upload limit and next cursor |
+| GET | `/api/v1/identity` | Certificate-mapped actor, tenant, role and fingerprint |
 | GET | `/api/v1/history` | Verified change events in ascending sequence and next cursor |
 | GET | `/api/v1/records/{id}` | Current revision, policy metadata and decrypted backup |
 | PUT | `/api/v1/records/{id}` | Save a validated incident or privacy workspace |
 | POST | `/api/v1/records/{id}/{hold,release,retain,purge}` | Apply the custodian's decision to the reviewed revision |
+| GET | `/api/v1/records/{id}/assessment-review` | Assessment content, outstanding checks, authenticated identity and review receipts |
+| POST | `/api/v1/records/{id}/assessment-review` | Record an independent review against the quoted revision |
+| GET | `/api/v1/records/{id}/discussion` | Authenticated comments for a privacy workspace, including actor, certificate, time and revision |
+| POST | `/api/v1/records/{id}/discussion` | Append a comment using `assessmentId`, `questionId` and `text`; author and time are assigned by the service |
 
 Collections default to 50 items. Set `?limit=25` for another page size from 1 through 100. Send the returned `nextCursor` as `after` with the next request. A null cursor marks the end. Records sort by UUID and events by sequence. Each page reflects committed data at read time. Refresh the first records page to revisit an active list after concurrent changes.
 
@@ -58,11 +65,27 @@ When upgrading an existing shared database, take an encrypted backup and stop al
 
 - Readers can list and download records and review the tenant's change history.
 - Editors can also create shared records and save revisions.
+- Reviewers can read records and record independent assessment decisions; they cannot upload content or change retention.
+- Editors, reviewers and custodians can post authenticated discussion comments; readers can view them.
 - Custodians can also set retention deadlines, place or release a hold, and purge eligible expired records.
 
 Every record has a generated ID and revision. Downloading returns both and a standard backup file. Preserve the revision reference with your checkout. An upload referencing a stale revision is rejected. Download the newer copy and reconcile the changes before resubmitting. Cross-tenant lookup uses the tenant assigned to the client certificate.
 
+Discussion POST requests also require a quoted `If-Match` revision and advance the revision atomically. They append a `team_comment` audit event without changing the workspace payload. Unknown questions, forged author/time fields, held records and stale revisions are rejected. Each record supports up to 200 comments of 2,000 characters each. GET returns those comments from the verified tenant audit chain. A comment does not itself invalidate a content approval; subsequent uploaded content still does. Department assignments in workspace JSON are workflow routing, not additional access-control groups. Use certificate roles and tenants for access boundaries.
+
 A hold freezes content changes and purge. A custodian records the authority reference when changing retention or hold state. Purge requires a matching revision, expiry and release of any hold. The service stores sealed record content with AES-256-GCM, binding tenant, record ID, revision and policy metadata. Change events record the actor, certificate fingerprint, time and reference, with encrypted bodies linked in sequence. The service verifies stored chains and live revisions when it opens the database. Opaque record references and storage indices remain visible to filesystem administrators. A privileged administrator able to replace the database with an old valid snapshot can roll it back. Use independent protected backups and external checkpoints to detect and recover from that scenario.
+
+### Authenticated assessment review
+
+Add a certificate principal with `"role": "reviewer"` for each independent reviewer. A custodian may also review, but both their actor name and certificate must differ from the last uploader. Actor comparisons ignore case and surrounding whitespace; map an individual's certificates to a consistent actor name. No identity is accepted from the uploaded workspace or review request.
+
+Select a privacy workspace and click **Load assessment for review**. Inspect the stored scope, evidence references, control results and blockers. The reviewer must obtain and inspect the referenced evidence through the organisation's approved repository; a recorded file fingerprint does not prove the file's truth or availability. Enter a conclusion and choose **Approve recorded assessment** or **Request changes**. Approval requires all assessment blockers to be resolved. Requests for changes can be recorded for an incomplete round. Holds block both decisions.
+
+The POST body has exactly `assessmentId`, `decision` (`approve` or `changes_requested`) and `note`. Supply the revision shown by GET in the quoted `If-Match` header. The service derives actor, certificate fingerprint and time, computes a SHA-256 hash of the complete stored workspace, and appends an `assessment_review` event while advancing its revision. A stale revision returns 409. Reviewers cannot overwrite the assessment content.
+
+The GET response returns receipts with a `current` flag. A later upload (even identical), a later decision for the same round, changed content, missing assessment, or expired/incomplete approval checks invalidates earlier approval. This conservative policy binds approval to the whole workspace, so unrelated workspace edits also require a new review. Loading review history verifies the tenant's audit chain. Downloaded receipts are editable JSON copies: verify them against the live service. They are not standalone digital signatures. Keep the protected audit backups and external checkpoints described above.
+
+Rebuild the core library before starting the updated service. Old assessment rounds remain readable; a round must use the current catalogue for a new authenticated approval. No backend connection or credentials are added to the static application.
 
 ## Backup and recovery
 

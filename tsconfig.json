@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "src/**/*.json", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.json", "shared/**/*.ts", "tests/**/*.ts"]
 }

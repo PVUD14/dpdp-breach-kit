@@ -3,6 +3,7 @@ import { validateSafeguards, type Safeguards } from "./safeguards";
 import { erasureIssue, type ErasureJob } from "./retention";
 import { rightsCasesIssue, type RightsCase } from "./rights";
 import { validateConsent, type ConsentRecords } from "./consent";
+import { validateAssessments, type AssessmentRun } from "./assessment";
 export type ProcessingGround = "pending" | "consent" | "legitimate_use";
 
 export interface ProcessingPurpose {
@@ -29,6 +30,7 @@ export interface PrivacyWorkspace {
   consent?: ConsentRecords;
   rightsCases?: RightsCase[];
   erasureJobs?: ErasureJob[];
+  assessments?: AssessmentRun[];
 }
 
 export const maxWorkspaceBytes = 1_000_000;
@@ -51,7 +53,7 @@ function isList(value: unknown): value is string[] {
 }
 
 export function validatePrivacyWorkspace(raw: unknown): string | null {
-  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases", "erasureJobs", "safeguards", "obligations"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
+  if (!objectWithKeys(raw, ["format", "version", "inventory", "consent", "rightsCases", "erasureJobs", "safeguards", "obligations", "assessments"]) || raw["format"] !== "dpdp-privacy-workspace" || raw["version"] !== 1 ||
       !Array.isArray(raw["inventory"])) return "Choose a supported privacy workspace backup.";
   const ids = new Set<string>();
   const serviceNames = new Map<string, string>();
@@ -70,7 +72,7 @@ export function validatePrivacyWorkspace(raw: unknown): string | null {
   }
   const consentIssue = raw["consent"] === undefined ? null : validateConsent(raw["consent"], raw["inventory"] as ProcessingPurpose[]);
   const safeguardsIssue = raw["safeguards"] === undefined ? null : validateSafeguards(raw["safeguards"], raw["inventory"] as ProcessingPurpose[]);
-  return consentIssue ?? safeguardsIssue ?? validateObligations(raw["obligations"], ids) ?? rightsCasesIssue(raw["rightsCases"]) ?? erasureIssue(raw["erasureJobs"], raw["inventory"] as ProcessingPurpose[], raw["rightsCases"] as RightsCase[] | undefined);
+  return consentIssue ?? safeguardsIssue ?? validateAssessments(raw["assessments"]) ?? validateObligations(raw["obligations"], ids) ?? rightsCasesIssue(raw["rightsCases"]) ?? erasureIssue(raw["erasureJobs"], raw["inventory"] as ProcessingPurpose[], raw["rightsCases"] as RightsCase[] | undefined);
 }
 
 export function parsePrivacyWorkspace(text: string): PrivacyWorkspace {
