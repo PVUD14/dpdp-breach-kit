@@ -14,6 +14,7 @@ import { sharedServer, configFromFile } from "../shared/server.mjs";
 import { archive } from "../shared/backup.mjs";
 import { openStore } from "../shared/store.mjs";
 import { completedScopeReview } from "../scripts/assessment-fixtures.mjs";
+import { checkNoticeService } from "./notice-service.mjs";
 import { checkConnectorService } from "./connector-service.mjs";
 
 async function checkGateway(send, config, data) {
@@ -136,7 +137,7 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   const dir = await mkdtemp(join(tmpdir(),"dpdp-shared-"));
   t.after(async () => { await rm(dir,{recursive:true,force:true}); });
   const bundle = join(dir,"build");
-  await build({ configFile:false,publicDir:false,logLevel:"error",build:{outDir:bundle,lib:{entry:resolve("src/index.ts"),formats:["es"],fileName:()=>"core.mjs"}} });
+  await build({ configFile:false,publicDir:false,logLevel:"error",build:{outDir:bundle,lib:{entry:{core:resolve("src/index.ts"),fixtures:resolve("tests/fixtures.ts")},formats:["es"],fileName:(_format,name)=>name+".mjs"}} });
   const validators = await import(pathToFileURL(join(bundle,"core.mjs")).href);
   const openssl = args => execFileSync("openssl",args,{cwd:dir,stdio:"ignore"});
   openssl(["req","-x509","-newkey","rsa:2048","-nodes","-days","2","-subj","/CN=Fixture CA","-keyout","ca.key","-out","ca.pem"]);
@@ -224,6 +225,10 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   assert.deepEqual(history.map(e => e.action),["save","save","hold","release","retain","purge"]);
   assert.equal(history.at(-1).actor,"custodian");
   await t.test("v1 gateway enforces role and revision checks and returns complete tenant-scoped pages", () => checkGateway(send, config, data));
+  await t.test("authenticated affected-person notice handoff and readback recovery",async () => {
+    const {baseIncident}=await import(pathToFileURL(join(bundle,"fixtures.mjs")).href);
+    await checkNoticeService(config,validators,send,baseIncident());
+  });
   await t.test("authenticated execution queue confirms a portal withdrawal at a scoped provider", () => checkConnectorService(config,validators,send,dir));
   await t.test("authenticated assessment reviews bind independent identity, revision and content", async () => {
     const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);

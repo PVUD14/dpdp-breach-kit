@@ -79,6 +79,10 @@ Discussion POST requests also require a quoted `If-Match` revision and advance t
 
 A hold freezes content changes and purge. A custodian records the authority reference when changing retention or hold state. Purge requires a matching revision, expiry and release of any hold. The service stores sealed record content with AES-256-GCM, binding tenant, record ID, revision and policy metadata. Change events record the actor, certificate fingerprint, time and reference, with encrypted bodies linked in sequence. The service verifies stored chains and live revisions when it opens the database. Opaque record references and storage indices remain visible to filesystem administrators. A privileged administrator able to replace the database with an old valid snapshot can roll it back. Use independent protected backups and external checkpoints to detect and recover from that scenario.
 
+### Affected-person notice delivery
+
+In the shared service, select an incident and open **Notice delivery**. A configured route binds an exact recipient cohort, language, channel and count to reviewed affected-person wording. A different authorised reviewer approves the saved wording and scope before a staff member dispatches it. Review delivery and failure counts in the incident after the provider confirms its final receipt. A timed-out dispatch uses read-only reconciliation. Board submissions stay with the designated manual channel. See the [provider contract](../docs/NOTICE-DELIVERY.md).
+
 ### Authenticated assessment review
 
 Add a certificate principal with `"role": "reviewer"` for each independent reviewer. A custodian may also review, but both their actor name and certificate must differ from the last person who changed that round or its dependent processing records. Actor comparisons ignore case and surrounding whitespace; map an individual's certificates to a consistent actor name. No identity is accepted from the uploaded workspace or review request.

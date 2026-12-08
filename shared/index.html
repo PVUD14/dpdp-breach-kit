@@ -27,6 +27,21 @@
 <button type="button" id="exec-dispatch">Send approved instruction</button>
 <label id="exec-reference-field" hidden>Provider reference (if available) <input id="exec-reference" autocomplete="off" maxlength="250"></label>
 <button type="button" id="exec-reconcile">Check provider outcome</button></fieldset></section>
+<section aria-labelledby="notice-heading"><h2 id="notice-heading">Affected-person breach notices</h2>
+<button type="button" id="load-notices">Load deliveries for selected incident</button><p id="notice-status" role="status"></p>
+<fieldset id="notice-queue-controls" disabled><legend>Queue a reviewed notice</legend>
+<label>Notice and recipient group <select id="notice-candidate"></select></label><p id="notice-preview-info"></p>
+<details><summary>Reviewed wording</summary><p id="notice-preview"></p></details>
+<button type="button" id="notice-queue">Queue selected notice</button></fieldset>
+<fieldset id="notice-controls" disabled><legend>Review and send</legend>
+<p>Approval requires a reviewer independent of the wording uploader and the queuing operator.</p>
+<label>Queued delivery <select id="notice-job"></select></label><p id="notice-details"></p>
+<details><summary>Wording for this delivery</summary><p id="notice-wording"></p></details>
+<button type="button" id="notice-approve">Approve selected delivery</button>
+<button type="button" id="notice-cancel">Cancel unstarted delivery</button>
+<button type="button" id="notice-dispatch">Send approved notice</button>
+<button type="button" id="notice-reconcile">Check delivery outcome</button>
+<p id="notice-receipt" role="status"></p></fieldset></section>
 <section aria-label="Assessment review"><h2>Assessment review</h2>
 <p>Load the selected workspace to inspect its scope, control tests and evidence references. An independent reviewer or custodian can record a decision with their certificate identity. Changes to the selected assessment or its dependencies require a fresh review.</p>
 <button id="load-review">Load assessment for review</button><p id="review-identity"></p>

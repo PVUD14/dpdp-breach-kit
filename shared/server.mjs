@@ -7,6 +7,7 @@ import { openStore, decodeKey, RequestError } from "./store.mjs";
 import { workspaceApi } from "./api.mjs";
 import { liveAccessFile, parseAccess } from "./access.mjs";
 import { createServiceHealth } from "./service-health.mjs";
+import { createNoticeProvider } from "./notice-provider.mjs";
 import { createProviders } from "./providers.mjs";
 
 const defaultMaxRecordBytes = 1_000_000;
@@ -28,7 +29,7 @@ export function configFromFile(path) {
   if (!access && !principals.size) throw Error("Configure at least one certificate mapping.");
   const maxRecordBytes = c.maxRecordBytes ?? defaultMaxRecordBytes;
   if (!Number.isSafeInteger(maxRecordBytes) || maxRecordBytes < 1) throw Error("Configure a positive maxRecordBytes.");
-  return { maxRecordBytes, providers:c.providersFile ? JSON.parse(file("providersFile").toString("utf8")) : null,
+  return { maxRecordBytes, noticeDelivery:c.noticeDeliveryFile ? JSON.parse(file("noticeDeliveryFile").toString("utf8")) : null, providers:c.providersFile ? JSON.parse(file("providersFile").toString("utf8")) : null,
     cert:file("tlsCert"),key:file("tlsKey"),ca:file("clientCA"),storageKey:decodeKey(file("storageKey").toString()),
     database:resolve(dir,c.database),principals,access,retentionDays:c.retentionDays,host:c.host ?? "127.0.0.1",port:c.port ?? 8443 };
 }
@@ -37,7 +38,7 @@ const send = (res,status,data) => { res.writeHead(status,{"Content-Type":"applic
 
 export function sharedServer(c, validators) {
   const store = openStore(c.database,c.storageKey,c.retentionDays);
-  const handleApi = workspaceApi(store, validators, c.maxRecordBytes, createProviders(c.providers));
+  const handleApi = workspaceApi(store, validators, c.maxRecordBytes, createProviders(c.providers), createNoticeProvider(c.noticeDelivery));
   const health = createServiceHealth();
   const shell = readFileSync(new URL("index.html",base)), script = readFileSync(new URL("client.js",base));
   const server = https.createServer({cert:c.cert,key:c.key,ca:c.ca,requestCert:true,rejectUnauthorized:true,minVersion:"TLSv1.3"}, async (req,res) => {

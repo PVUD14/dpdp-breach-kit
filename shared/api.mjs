@@ -2,11 +2,12 @@ import { RequestError } from "./store.mjs";
 import { readAssessmentReview, writeAssessmentReview } from "./assessment-review.mjs";
 import { readDiscussion, writeDiscussion } from "./team-discussion.mjs";
 import { requireRecordAccess } from "./access.mjs";
+import { noticeDeliveryApi } from "./notice-delivery.mjs";
 import { executionApi } from "./execution.mjs";
 
 const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const uuidPattern = new RegExp("^" + uuid + "$");
-const recordRoute = new RegExp("^/records/(" + uuid + ")(?:/(hold|release|retain|purge|assessment-review|discussion|execution))?$");
+const recordRoute = new RegExp("^/records/(" + uuid + ")(?:/(hold|release|retain|purge|assessment-review|discussion|execution|notice-delivery))?$");
 
 function pageOptions(query, collection) {
   const params = new URLSearchParams(query);
@@ -60,7 +61,8 @@ function validateChange(operation, body, validators) {
   }
 }
 
-export function workspaceApi(store, validators, maxRecordBytes, adapters = {supports: () => false}) {
+export function workspaceApi(store, validators, maxRecordBytes, adapters = {supports: () => false}, noticeProvider = {routes: () => []}) {
+  const notices = noticeDeliveryApi(store,validators,noticeProvider);
   const execution = executionApi(store,validators,adapters);
   return async function handle(req, principal, resolvePrincipal = () => principal) {
     if (req.headers["x-workspace-client"] !== "1" || req.headers["sec-fetch-site"] === "cross-site") {
@@ -87,14 +89,16 @@ export function workspaceApi(store, validators, maxRecordBytes, adapters = {supp
     if (req.method === "GET" && operation === "save") return store.read(tenant, id);
     if (req.method === "GET" && operation === "assessment-review") return readAssessmentReview(store, principal, id, validators);
     if (req.method === "GET" && operation === "discussion") return readDiscussion(store, principal, id);
+    if (req.method === "GET" && operation === "notice-delivery") return notices.view(principal,id);
     if (req.method === "GET" && operation === "execution") return execution.view(principal,id);
     if (req.method !== (operation === "save" ? "PUT" : "POST")) throw new RequestError(405, "Unsupported method.");
-    if (["discussion","execution"].includes(operation) ? !["editor", "reviewer", "custodian"].includes(role) : operation === "assessment-review" ? !["reviewer", "custodian"].includes(role) :
+    if (["discussion","execution","notice-delivery"].includes(operation) ? !["editor", "reviewer", "custodian"].includes(role) : operation === "assessment-review" ? !["reviewer", "custodian"].includes(role) :
       !["editor", "custodian"].includes(role) || (operation !== "save" && role !== "custodian")) throw new RequestError(403, "Role lacks permission.");
     const revision = /^"(0|[1-9][0-9]*)"$/.exec(req.headers["if-match"] ?? "");
     if (!revision || !Number.isSafeInteger(Number(revision[1]))) throw new RequestError(428, "Supply the revision you reviewed.");
     const body = await readBody(req, maxRecordBytes);
     if (resolvePrincipal() !== principal) throw new RequestError(403, "Staff access changed. Reload before saving.");
+    if (operation === "notice-delivery") return notices.change(principal,id,Number(revision[1]),body,resolvePrincipal);
     if (operation === "execution") return execution.change(principal,id,Number(revision[1]),body,resolvePrincipal);
     if (operation === "assessment-review") return writeAssessmentReview(store, principal, id, Number(revision[1]), body, validators);
     if (operation === "discussion") return writeDiscussion(store, principal, id, Number(revision[1]), body, validators);

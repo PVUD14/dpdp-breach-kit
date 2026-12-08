@@ -59,10 +59,10 @@ export function openStore(path, key, retentionDays) {
   const rememberPurge = db.prepare("INSERT INTO retired_records(token) VALUES(?)");
   const unpack = row => JSON.parse(openEnvelope(key, recordContext(row), row.content).toString("utf8"));
   const info = row => ({ id: row.id, revision: row.revision, expires: row.expires, held: Boolean(row.held) });
-  function audit(tenant, principal, id, revision, action, evidence, assessmentChanges) {
+  function audit(tenant, principal, id, revision, action, evidence, assessmentChanges, noticeChanges) {
     const previous = db.prepare("SELECT seq,content FROM events WHERE tenant=? ORDER BY seq DESC LIMIT 1").get(tenant);
     const seq = (previous?.seq ?? 0) + 1, prior = previous ? digest(previous.content) : "";
-    const event = { at: new Date().toISOString(), actor: principal.actor, fingerprint: principal.fingerprint, role: principal.role, id, revision, action, evidence, assessmentChanges };
+    const event = { at: new Date().toISOString(), actor: principal.actor, fingerprint: principal.fingerprint, role: principal.role, id, revision, action, evidence, assessmentChanges, noticeChanges };
     const bytes = seal(key,["audit-v1",tenant,seq,prior],Buffer.from(JSON.stringify(event)));
     db.prepare("INSERT INTO events VALUES (?,?,?,?)").run(tenant,seq,prior,bytes);
   }
@@ -160,12 +160,22 @@ export function openStore(path, key, retentionDays) {
           rememberPurge.run(retiredToken(tenant,id));
           audit(tenant,principal,id,revision,operation,body.evidence); return {id,revision,purged:true};
         }
-        const updated = operation === "save" ? body : operation === "execution" ? body.workspace : undefined;
+        const updated = operation === "save" ? body : operation === "execution" ? body.workspace : operation === "notice_delivery" ? body.incident : undefined;
         const assessmentChanges = updated ? changedAssessmentScopes(before,updated) : undefined;
+        let noticeChanges;
+        if (operation === "save" && body.incidentId !== undefined) {
+          const oldNotices = new Map((before?.response?.noticeVersions ?? []).map(n => [n.id,JSON.stringify([n.kind,n.version,n.language,n.reviewer,n.at,n.wording])]));
+          noticeChanges = [];
+          for (const n of body.response?.noticeVersions ?? []) {
+            if (JSON.stringify([n.kind,n.version,n.language,n.reviewer,n.at,n.wording]) !== oldNotices.get(n.id)) noticeChanges.push(n.id);
+            oldNotices.delete(n.id);
+          }
+          noticeChanges.push(...oldNotices.keys());
+        }
         const json = JSON.stringify(updated ?? before);
         const encrypted = seal(key,recordContext(row),Buffer.from(json));
         db.prepare("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?,?)").run(tenant,id,revision,row.expires,row.held,encrypted);
-        audit(tenant,principal,id,revision,operation,operation === "save" ? digest(Buffer.from(json)) : body.evidence,assessmentChanges);
+        audit(tenant,principal,id,revision,operation,operation === "save" ? digest(Buffer.from(json)) : body.evidence,assessmentChanges,noticeChanges);
         return info(row);
       });
     },

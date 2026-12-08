@@ -4,6 +4,7 @@ import { validReviewDate } from "./obligations";
 import { parseIsoWithOffset } from "../core/time";
 import { legalSources, substantiveCommencement } from "./assessmentLaw";
 import { assessmentQuestions } from "./assessmentCatalog";
+import { validateSourceImpact, type SourceImpact } from "./sourceImpact";
 
 export interface RecordField { key: string; label: string; options?: readonly string[]; required?: boolean; type?: "date" | "timestamp" | "number" }
 const f = (key: string, label: string, required = true): RecordField => ({ key, label, required });
@@ -86,6 +87,7 @@ export interface AssessmentRecord {
   id: string; kind: AssessmentRecordKind; purposeId: string; reference: string; status: "draft" | "reviewed" | "archived";
   values: Record<string, string>; binding: string; evidenceIds: string[]; reviewer: string; reviewedOn: string; reviewDue: string;
   archiveReason?: string;
+  sourceImpact?: SourceImpact;
 }
 export function emptyAssessmentRecord(kind: AssessmentRecordKind): AssessmentRecord {
   return { id: "", kind, purposeId: "", reference: "", status: "draft", values: Object.fromEntries(recordDefinitions[kind].fields.map(field => [field.key, field.options?.[0] ?? ""])),
@@ -238,7 +240,7 @@ export function validateAssessmentRecords(run: AssessmentRun): string | null {
   if (!Array.isArray(run.records) || run.records.length > 300) return "Keep at most 300 assessment review records per round.";
   const ids = new Set<string>(), keys = new Set<string>();
   for (const raw of run.records) {
-    if (!objectWithKeys(raw, ["id", "kind", "purposeId", "reference", "status", "values", "binding", "evidenceIds", "reviewer", "reviewedOn", "reviewDue", "archiveReason"]) ||
+    if (!objectWithKeys(raw, ["id", "kind", "purposeId", "reference", "status", "values", "binding", "evidenceIds", "reviewer", "reviewedOn", "reviewDue", "archiveReason", "sourceImpact"]) ||
       !isText(raw.id) || !/^[a-zA-Z0-9_-]{1,100}$/.test(raw.id) || ids.has(raw.id) || !Object.hasOwn(recordDefinitions, String(raw.kind))) return "Invalid assessment record identity or type.";
     const r = raw as unknown as AssessmentRecord, def = recordDefinitions[r.kind], fields = def.fields as RecordField[];
     if (!isText(r.reference) || !isText(r.purposeId, !def.scoped) || (def.scoped && r.status === "reviewed" && !run.inventoryScope?.purposes.some(p => p.id === r.purposeId)) || (!def.scoped && r.purposeId !== "") ||
@@ -247,6 +249,7 @@ export function validateAssessmentRecords(run: AssessmentRun): string | null {
       r.evidenceIds.some(id => !run.evidenceItems?.some(e => e.id === id)) || !isText(r.reviewer, true) ||
       ![r.reviewedOn, r.reviewDue].every(d => d === "" || validReviewDate(d))) return "Check record scope, fields, evidence and dates.";
     const key = JSON.stringify([r.kind, r.purposeId, r.reference]); if (r.status !== "archived" && keys.has(key)) return "A review record already exists for this type, scope and reference.";
+    const impactIssue = validateSourceImpact(run, r); if (impactIssue) return impactIssue;
     ids.add(r.id); if (r.status !== "archived") keys.add(key);
     for (const field of fields) {
       const value = r.values[field.key]!;

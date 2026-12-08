@@ -5,20 +5,21 @@ let recordsRequest = 0, historyRequest = 0;
 let recordsCursor = null, historyCursor = null;
 let reviewCheckout = null, reviewRequest = 0;
 let executionView = null, executionRequest = 0;
+let noticeView = null, noticeRequest = 0;
 function resetReview() {
   reviewRequest++; reviewCheckout = null; el("review-actions").disabled = true; el("export-reviews").disabled = true;
   el("review-assessment").replaceChildren(); el("review-content").textContent = ""; el("review-receipts").textContent = "";
   el("review-identity").textContent = ""; el("review-note").value = "";
 }
 function resetCheckout() {
-  resetExecution();
+  resetNotices(); resetExecution();
   resetReview();
   checkoutGeneration++;
   el("reference").value = "";
   el("file").value = "";
 }
 el("records").addEventListener("change", resetCheckout);
-el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; resetReview(); resetExecution(); });
+el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; resetReview(); resetExecution(); resetNotices(); });
 const say = message => { el("status").textContent = message; };
 async function api(path, options={}) {
   const generation = checkoutGeneration;
@@ -54,7 +55,8 @@ async function refresh(cursor = null) {
   if (previous) selection.value = selected;
   if (el("reference").value && (!previous || el("reference").value !== previous.id + "@" + previous.revision)) resetCheckout();
   if (reviewCheckout && (!previous || reviewCheckout.revision !== previous.revision)) resetReview();
-  if (executionView && (!previous || executionView.revision !== previous.revision)) resetExecution();
+  if (executionView && (!previous || executionView.role !== role || executionView.revision !== previous.revision)) resetExecution();
+  if (noticeView && (!previous || noticeView.role !== role || noticeView.revision !== previous.revision)) resetNotices();
 }
 function reference() {
   const parts = el("reference").value.trim().split(/\s*@\s*/);
@@ -220,6 +222,14 @@ on("load-execution", async () => {
   const data = await api("records/" + id + "/execution");
   if (request === executionRequest && el("records").value === id) showExecution(id,data);
 });
+function updateRecordRevision(id, data) {
+  recordsRequest++; resetCheckout();
+  const option = el("records").selectedOptions[0];
+  option.text = recordOption({id,revision:data.revision,expires:option.dataset.expiry,held:data.held}).text;
+}
+function postRevision(path,revision,body) {
+  return api(path,{method:"POST",headers:{"Content-Type":"application/json","If-Match":'"'+revision+'"'},body:JSON.stringify(body)});
+}
 async function execute(action) {
   const view = executionView;
   if (!view || view.id !== el("records").value) throw Error("Load the selected workspace's actions first.");
@@ -241,12 +251,9 @@ async function execute(action) {
   }
   el("queue-controls").disabled = el("execution-controls").disabled = true;
   try {
-    const data = await api("records/" + view.id + "/execution", {method:"POST", headers:{"Content-Type":"application/json","If-Match":'"'+view.revision+'"'},body:JSON.stringify(body)});
+    const data = await postRevision("records/" + view.id + "/execution",view.revision,body);
     if (request !== executionRequest || el("records").value !== view.id) return;
-    recordsRequest++;
-    resetCheckout();
-    const option = el("records").selectedOptions[0];
-    option.text = recordOption({id:view.id,revision:data.revision,expires:option.dataset.expiry,held:data.held}).text;
+    updateRecordRevision(view.id,data);
     showExecution(view.id,data,key);
     say("Instruction status refreshed at revision " + data.revision + ".");
   } catch (error) {
@@ -255,4 +262,80 @@ async function execute(action) {
   }
 }
 for (const action of ["queue","approve","dispatch","reconcile","cancel"]) on("exec-"+action, () => execute(action));
+function resetNotices() {
+  noticeRequest++; noticeView = null;
+  for (const id of ["notice-candidate","notice-job"]) el(id).replaceChildren();
+  for (const id of ["notice-status","notice-preview-info","notice-preview","notice-details","notice-wording","notice-receipt"]) el(id).textContent = "";
+  el("notice-controls").disabled = el("notice-queue-controls").disabled = true;
+}
+function describeNotice(item) {
+  return item.noticeId + " · " + item.version + " · " + item.language + " · " + item.group + " · " + item.channel;
+}
+function noticeControls() {
+  if (!noticeView) return;
+  const {role,held,candidates,jobs} = noticeView;
+  const candidate = candidates[el("notice-candidate").selectedIndex], job = jobs.find(j => j.key === el("notice-job").value);
+  const editor = ["editor","custodian"].includes(role), reviewer = ["reviewer","custodian"].includes(role);
+  el("notice-queue-controls").disabled = !candidate;
+  el("notice-queue").disabled = held || !editor;
+  el("notice-preview-info").textContent = candidate ? "Reviewed by " + candidate.reviewer + " · " + candidate.targeted + " intended recipients" : "";
+  el("notice-preview").textContent = candidate?.wording || "";
+  el("notice-controls").disabled = !job;
+  el("notice-details").textContent = job ? job.state + " · " + job.targeted + " intended recipients · queued by " + job.queuedBy + (job.approvedBy ? " · approved by " + job.approvedBy : "") : "No deliveries recorded.";
+  el("notice-wording").textContent = job?.wording || "";
+  el("notice-approve").disabled = held || !reviewer || job?.state !== "queued";
+  el("notice-cancel").disabled = held || !editor || !["queued","approved"].includes(job?.state);
+  el("notice-dispatch").disabled = held || !editor || job?.state !== "approved";
+  el("notice-reconcile").disabled = held || !editor || !["uncertain","running"].includes(job?.state);
+  const observed = job?.state === "uncertain" && job.observedReceipt;
+  const outcome = job?.outcome ?? observed?.outcome;
+  const receipt = [];
+  if (observed) receipt.push("The provider reported a result. Staff must reconcile it with the current incident.");
+  const reference = job?.reference ?? observed?.reference;
+  if (reference) receipt.push("Provider reference " + reference);
+  if (outcome) {
+    receipt.push(outcome.delivered + " delivered",outcome.failed + " failed",
+      (outcome.targeted - outcome.delivered - outcome.failed) + " unknown",outcome.retries + " retries",
+      "first sent " + outcome.firstSentAt,"as of " + outcome.at);
+  } else if (job && ["running","uncertain"].includes(job.state)) receipt.push(job.targeted + " recipient outcomes awaiting provider confirmation.");
+  el("notice-receipt").textContent = receipt.join(" · ");
+}
+function showNotices(id,data,selected) {
+  noticeView = {...data,id};
+  el("notice-candidate").replaceChildren(...data.candidates.map((c,i) => new Option(describeNotice(c),String(i))));
+  el("notice-job").replaceChildren(...data.jobs.map(j => new Option(describeNotice(j) + " · " + j.state,j.key)));
+  if (data.jobs.some(j => j.key === selected)) el("notice-job").value = selected;
+  el("notice-status").textContent = "Revision " + data.revision + " · " + data.candidates.length + " eligible notice routes · " + data.jobs.length + " deliveries." + (data.held ? " This incident is on hold." : "");
+  noticeControls();
+}
+for (const id of ["notice-candidate","notice-job"]) el(id).addEventListener("change",noticeControls);
+on("load-notices", async () => {
+  const id = el("records").value;
+  if (!id) throw Error("Select an incident first.");
+  resetNotices(); const request = noticeRequest;
+  const data = await api("records/" + id + "/notice-delivery");
+  if (request === noticeRequest && el("records").value === id) showNotices(id,data);
+});
+async function changeNotice(action) {
+  const view = noticeView;
+  if (!view || view.id !== el("records").value) throw Error("Load the selected incident's deliveries first.");
+  const candidate = view.candidates[el("notice-candidate").selectedIndex], job = view.jobs.find(j => j.key === el("notice-job").value);
+  if (action === "queue" ? !candidate : !job) throw Error("Choose a notice or delivery.");
+  if (action === "dispatch" && !confirm("Send notice " + job.version + " in " + job.language + " to " + job.targeted + " intended recipients in " + job.group + " via " + job.channel + "?")) return;
+  const body = action === "queue" ? {action,noticeId:candidate.noticeId,routeId:candidate.routeId} : {action,key:job.key};
+  const request = ++noticeRequest;
+  el("notice-queue-controls").disabled = el("notice-controls").disabled = true;
+  try {
+    const data = await postRevision("records/" + view.id + "/notice-delivery",view.revision,body);
+    if (request !== noticeRequest || el("records").value !== view.id) return;
+    updateRecordRevision(view.id,data);
+    const selected = action === "queue" ? data.jobs.find(j => j.noticeId === candidate.noticeId && j.routeId === candidate.routeId) : job;
+    showNotices(view.id,data,selected?.key);
+    say("Notice delivery refreshed at revision " + data.revision + ".");
+  } catch (error) {
+    if (request === noticeRequest) resetNotices();
+    throw Error(error.message + " Load deliveries again to check the recorded outcome.");
+  }
+}
+for (const action of ["queue","approve","cancel","dispatch","reconcile"]) on("notice-"+action,() => changeNotice(action));
 refresh().catch(error => say(error.message));

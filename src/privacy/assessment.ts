@@ -7,6 +7,7 @@ import type { ProcessingPurpose, PrivacyWorkspace } from "./model";
 import { readinessReport, validateReadinessFields, type CompanyProfile, type AssessmentTeam } from "./readiness";
 import { isCurrentCatalogue, validateAssessmentRecords, recordDefinitions, retentionCalculation, sdfCycle, type AssessmentRecord } from "./assessmentRecords";
 import { assessmentRecordBlockers, operationalAssessmentIssues } from "./assessmentReconciliation";
+import { sourceChangeOpen } from "./sourceImpact";
 import { controlsForQuestion } from "./assessmentCatalog";
 
 export type AnswerStatus = "unassessed" | "gap" | "implemented" | "verified" | "not_applicable";
@@ -293,6 +294,7 @@ export function assessmentCalendar(run: AssessmentRun, today: string): string {
       const items = [{ id: "record-" + r.id, date: r.reviewDue, title: "Review " + recordDefinitions[r.kind].title + ": " + r.reference }];
       if (r.kind === "governance") { const due = sdfCycle(r, today).due; if (due) items.push({ id: "sdf-" + r.id, date: due, title: "Complete SDF DPIA / data-audit cycle" }); }
       if (r.kind === "retention") { const d = retentionCalculation(r, today); if (d.noticeBy) items.push({ id: "notice-" + r.id, date: new Date(Date.parse(d.noticeBy) + 330 * 60_000).toISOString().slice(0, 10), title: "Advance erasure notice (see exact time in report): " + r.reference }); }
+      if (r.sourceImpact && sourceChangeOpen(r)) items.push({ id: "impact-" + r.id, date: r.sourceImpact.due, title: "Re-review source change: " + r.reference + " / " + r.sourceImpact.owner });
       if (r.kind === "government" && r.values["status"] === "open" && r.values["dueAt"]) items.push({ id: "government-" + r.id, date: new Date(Date.parse(r.values["dueAt"]!) + 330 * 60_000).toISOString().slice(0, 10), title: "Government request due (see exact time in record): " + r.reference });
       return items;
     }),

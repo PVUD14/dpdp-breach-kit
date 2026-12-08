@@ -146,9 +146,19 @@ export async function checkAssessment(send, check, origin, work, defaultDownload
     check("readiness records reject unsupported review decisions", !(await status()).includes("Review record saved"));
     await fill([["record-url", catalog.legalSources[0].url], ["record-version", "Official Act"], ["record-verification", "verified"], ["record-effectiveOn", "2027-05-13"],
       ["record-affectedQuestions", "scope,schedule"], ["record-impact", "Fictional applicability exercise"], ["record-change", "no_change"], ["record-reviewer", "Reviewer"], ["record-reviewed-on", "2026-12-05"], ["record-review-due", "2099-01-01"]]);
-    await evaluate("document.querySelectorAll('.assessment-record-form input[type=checkbox]').forEach(e => { e.checked = true; e.dispatchEvent(new Event('change', {bubbles:true})); })");
+    await evaluate("document.querySelectorAll('input[id^=assessment-record-evidence-]').forEach(e => { e.checked = true; e.dispatchEvent(new Event('change', {bubbles:true})); })");
     await set("record-status", "reviewed"); await click("Save review record");
     check("source reviews save evidence and amendment impact", (await status()).includes("Review record saved") && await evaluate("document.getElementById('assessment-record-picker').options[1].textContent.includes('reviewed')"));
+    await evaluate("document.getElementById('assessment-source-owner').closest('details').querySelector('summary').click()");
+    await fill([["source-owner", "Fictional content lead"], ["source-identified", "2026-12-05"], ["source-due", "2026-12-06"], ["record-change", "open"]]);
+    await evaluate("document.getElementById('assessment-source-template-0').click()"); await click("Save review record");
+    check("source-change queue retains assigned template review", (await status()).includes("Review record saved") && (await moduleText()).includes("Fictional content lead · due 2026-12-06"));
+    await fill([["record-change", "resolved"], ["record-actionEvidence", "Exercised English sample against the revised source and evidence pack"], ["record-status", "reviewed"]]);
+    await click("Save review record");
+    check("source change asks which template version was inspected", (await status()).includes("inspected version"));
+    await fill([["source-version-breach-notice-en", "sample-v2"], ["record-status", "reviewed"]]);
+    await click("Save review record");
+    check("evidenced template re-review clears its open change", (await status()).includes("Review record saved") && !(await moduleText()).includes("Source changes awaiting re-review"));
     await set("record-kind", "retention");
     await fill([["record-purpose", "support"], ["record-reference", "Fictional retention plan"], ["record-rule6", "applies"], ["record-rule6Basis", "Fictional scope"], ["record-securityFrom", "2026-12-05T00:00:00+05:30"],
       ["record-rule8", "applies"], ["record-rule8Basis", "Fictional processing records"], ["record-processedAt", "2026-12-05T00:00:00+05:30"], ["record-purposeEndsAt", "2026-12-06T00:00:00+05:30"], ["record-eraseAt", "2026-12-06T00:00:00+05:30"]]);

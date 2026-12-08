@@ -5,10 +5,16 @@ import { emptyAssessmentRecord, recordBinding, recordDefinitions, recordIssues, 
 import { legalSources, substantiveCommencement } from "../privacy/assessmentLaw";
 import { assessmentQuestions } from "../privacy/assessmentCatalog";
 import type { AssessmentRun } from "../privacy/assessment";
+import { controlRetestIssues, sourceControls, sourceScopeChanged } from "../privacy/sourceImpact";
+import { sourceImpactFields, sourceQueue } from "./privacySourceImpact";
 
 export function replaceAssessmentRecord(run: AssessmentRun, record: AssessmentRecord): AssessmentRun {
+  const previous = run.records?.find(r => r.id === record.id);
+  const changed = sourceScopeChanged(previous, record);
+  const resetControls = new Set(changed ? record.sourceImpact!.controlIds : []);
   const question = recordDefinitions[record.kind].questionId;
   const affected = new Set([question]);
+  if (resetControls.size) for (const c of sourceControls(run)) if (resetControls.has(c.id)) affected.add(c.questionId);
   if (record.kind === "notice") ["consent", "withdrawal", "contact"].forEach(q => affected.add(q));
   if (record.kind === "retention") ["monitoring", "correction"].forEach(q => affected.add(q));
   if (record.kind === "verification") ["guardian", "consent"].forEach(q => affected.add(q));
@@ -16,7 +22,8 @@ export function replaceAssessmentRecord(run: AssessmentRun, record: AssessmentRe
   if (record.kind === "governance") ["sdf-governance", "dpia", "algorithms", "transfers"].forEach(q => affected.add(q));
   if (record.kind === "source") (record.values["affectedQuestions"] ?? "").split(",").map(q => q.trim()).forEach(q => affected.add(q));
   return { ...run, signoff: null, records: [...(run.records ?? []).filter(r => r.id !== record.id), record], answers: run.answers.map(a => affected.has(a.questionId)
-    ? { ...a, status: a.status === "verified" ? "implemented" : a.status === "not_applicable" ? "unassessed" : a.status, reviewer: "", reviewedOn: "", reviewNote: "" } : a) };
+    ? { ...a, ...(changed && a.checks ? { checks: a.checks.filter(c => !resetControls.has(c.id)) } : {}),
+      status: a.status === "verified" ? "implemented" : a.status === "not_applicable" ? "unassessed" : a.status, reviewer: "", reviewedOn: "", reviewNote: "" } : a) };
 }
 export function assessmentRecordsView(host: HTMLElement, c: ReadinessContext, kind: AssessmentRecordKind, selectedId: string, navigate: (kind: AssessmentRecordKind, id: string) => void) {
   host.append(node("h3", "Readiness review records"), node("p", "Review the company's actual records and link evidence. Drafts can be saved as you work. Mark a record reviewed only after testing its contents; changing it reopens the affected questionnaire reviews."));
@@ -29,6 +36,7 @@ export function assessmentRecordsView(host: HTMLElement, c: ReadinessContext, ki
   picker.addEventListener("change", () => navigate(kind, picker.value));
   const initial = entries.find(r => r.id === selectedId) ?? emptyAssessmentRecord(kind);
   if (kind === "source") {
+    sourceQueue(host, c.run, id => navigate("source", id));
     const sources = node("details"); sources.open = true; sources.append(node("summary", "Official sources and commencement"), node("p", "Key Data Fiduciary duties are scheduled from " + substantiveCommencement + ". Consent Manager registration is a separate phase. Review later instruments and organisation-specific orders; this is not a live legal update service."));
     for (const source of legalSources) { const p = node("p"), link = node("a", source.title); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; p.append(link, document.createTextNode(" · reference " + source.id + " · " + source.version)); sources.append(p); }
     sources.append(node("p", "Use act, rules, corrigendum and commencement as the references for the four baseline reviews. The 2026 Order's official copy was inaccessible at the last product review; verify it independently. Add other orders using their instrument references.")); host.append(sources);
@@ -67,6 +75,7 @@ export function assessmentRecordsView(host: HTMLElement, c: ReadinessContext, ki
     inputs.set(descriptor.key, el);
   }
   const evidenceBox = node("fieldset"); evidenceBox.className = "assessment-selection"; evidenceBox.append(node("legend", "Evidence versions supporting this review"));
+  const readImpact = kind === "source" ? sourceImpactFields(form, c.run, initial, c.today) : undefined;
   const evidence = (c.run.evidenceItems ?? []).map(e => {
     const label = node("label"), checkbox = node("input"); checkbox.type = "checkbox"; checkbox.value = e.id; checkbox.checked = initial.evidenceIds.includes(e.id);
     checkbox.id = "assessment-record-evidence-" + e.id; label.append(checkbox, document.createTextNode(e.title + " / " + e.version + " · review " + e.reviewDue)); evidenceBox.append(label); return checkbox;
@@ -95,6 +104,24 @@ export function assessmentRecordsView(host: HTMLElement, c: ReadinessContext, ki
   const save = node("button", "Save review record"); save.type = "submit"; form.append(save);
   form.addEventListener("submit", event => {
     event.preventDefault(); const record = read(); record.binding = recordBinding(record, c.api.read());
+    if (record.kind === "source") {
+      const assignment = readImpact?.();
+      if (assignment) record.sourceImpact = assignment;
+      const changedVersion = initial.status === "reviewed" && record.values["version"] !== initial.values["version"];
+      if (changedVersion) {
+        c.api.say("Archive the earlier reviewed source first, then create a new source record for the changed version."); return;
+      }
+      if (!assignment && (initial.sourceImpact || record.values["change"] !== "no_change" && record.values["change"] !== initial.values["change"])) {
+        c.api.say("Assign the source change to an owner, dates and affected controls or templates."); return;
+      }
+      if (sourceScopeChanged(initial, record) && (record.status !== "draft" || record.values["change"] !== "open")) {
+        c.api.say("Save the changed source as an open draft before reviewing its impact."); return;
+      }
+      if (record.status === "reviewed" && assignment) {
+        const issue = controlRetestIssues(c.run, record, record.reviewedOn)[0];
+        if (issue) { c.api.say(issue); return; }
+      }
+    }
     if (record.kind === "source" && record.values["affectedQuestions"]?.trim() && record.values["affectedQuestions"].split(",").some(id => !assessmentQuestions.some(q => q.id === id.trim()))) { c.api.say("Use known question IDs for the source impact: " + assessmentQuestions.map(q => q.id).join(", ")); return; }
     c.commit(replaceAssessmentRecord(c.run, record), "Review record saved. Revisit the affected questionnaire after confirming the evidence.");
   });

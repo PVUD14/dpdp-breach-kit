@@ -2,6 +2,7 @@ import type { AssessmentRun } from "./assessment";
 import { recordDefinitions, type AssessmentRecordKind } from "./assessmentRecords";
 import { readinessGuidance } from "./readinessGuidance";
 import { suggestedDate } from "./readiness";
+import { sourceChangeOpen } from "./sourceImpact";
 
 export interface WorkReminder {
   title: string; owner: string; due: string; question: string; section: string;
@@ -26,6 +27,8 @@ export function workReminders(run: AssessmentRun, today: string): WorkReminder[]
       question: run.answers.find(a => a.checks?.some(c => c.evidenceIds.includes(e.id)))?.questionId ?? "scope", section: "evidence", evidenceId: e.id });
   }
   for (const r of run.records ?? []) {
+    if (r.sourceImpact && sourceChangeOpen(r)) reminders.push({ title: "Re-review legal change · " + r.reference, owner: r.sourceImpact.owner,
+      due: r.sourceImpact.due, question: "schedule", section: "records", recordId: r.id, recordKind: "source" });
     if (r.status === "reviewed") reminders.push({ title: recordDefinitions[r.kind].title + " · " + r.reference,
       owner: r.reviewer, due: r.reviewDue, question: recordDefinitions[r.kind].questionId, section: "records", recordId: r.id, recordKind: r.kind });
   }

@@ -3,6 +3,7 @@ import type { PrivacyWorkspace } from "./model";
 import { rightsDueAt } from "./rights";
 import { activeHold, matchesService, targetState } from "./retention";
 import { recordIssues, recordDefinitions, requiredSourceIds, isCurrentCatalogue, retentionCalculation, type AssessmentRecordKind } from "./assessmentRecords";
+import { controlRetestIssues } from "./sourceImpact";
 
 export interface AssessmentFollowUp {
   id: string; questionId: string; module: string; reference: string; owner: string; detail: string;
@@ -63,6 +64,7 @@ export function assessmentRecordBlockers(run: AssessmentRun, today: string, work
     if (!candidates.some(r => !recordIssues(run, r, today, workspace).length)) issues.push(`Complete current evidence for ${recordDefinitions[kind].title.toLowerCase()}${purposeId ? " / " + (purposes.find(p => p.id === purposeId)?.purpose ?? purposeId) : ""}${reference ? " / " + reference : ""}.`);
   };
   for (const source of requiredSourceIds) required("source", "", source);
+  for (const r of records) if (r.sourceImpact) issues.push(...controlRetestIssues(run, r, today));
   for (const r of records.filter(r => r.status !== "archived")) for (const issue of recordIssues(run, r, today, workspace)) issues.push(recordDefinitions[r.kind].title + " / " + r.reference + ": " + issue);
   if (run.profile.role === "outside_scope") return [...new Set(issues)];
   required("governance", "");

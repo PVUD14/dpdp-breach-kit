@@ -1,4 +1,5 @@
 export * from "./core/index";
+export { recordDelivery } from "./core/communications";
 export * from "./generators/index";
 
 export { validatePrivacyWorkspace } from "./privacy/model";
