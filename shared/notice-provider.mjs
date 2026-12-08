@@ -58,11 +58,12 @@ export function createNoticeProvider(config, call = fetch) {
     const {routeId,group:label,channel,language,cohort:cohortId,cohortVersion,targeted} = r;
     const view = {routeId,group:label,channel,language,cohort:cohortId,cohortVersion,targeted};
     view.routeBinding = digest(JSON.stringify([r.tenant,r.recordId,view,base,r.tokenEnv]));
+    view.cohortBinding = digest(JSON.stringify([r.tenant,r.recordId,base,channel,cohortId,cohortVersion]));
     bindings.set(scope(r),{tenant:r.tenant,recordId:r.recordId,base,tokenEnv:r.tokenEnv,view});
   }
   async function deliver(job, authorize) {
     const route = bindings.get(scope(job));
-    if (!route || !Object.entries(route.view).every(([k,v]) => job[k] === v) ||
+    if (!route || !Object.entries(route.view).every(([k,v]) => job[k] === v || k === "cohortBinding" && job[k] === undefined) ||
         !/^[a-f0-9]{64}$/.test(job.key) || !text(job.noticeId) || !text(job.version) || !timestamp(job.reviewedAt) ||
         typeof job.wording !== "string" || !job.wording.trim() || digest(job.wording) !== job.wordingHash)
       throw Error("The approved notice or provider route has changed.");

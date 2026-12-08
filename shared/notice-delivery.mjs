@@ -6,6 +6,12 @@ const digest = value => createHash("sha256").update(value).digest("hex");
 const sameActor = (a,b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const isEditor = p => ["editor","custodian"].includes(p.role);
 const sameGroup = (row,job) => row.group === job.group && row.channel === job.channel && row.language === job.language && row.version === job.version;
+// Distinct imported notice IDs can still describe one reviewed delivery. Reserve its
+// displayed group and its frozen cohort so changing a display name cannot start a second send.
+const reserved = (jobs,job) => [...jobs.values()].some(other => other.key !== job.key && other.state !== "cancelled" &&
+  (sameGroup(other,job) || (other.cohort === job.cohort && other.cohortVersion === job.cohortVersion &&
+    (!other.cohortBinding || !job.cohortBinding || other.cohortBinding === job.cohortBinding) &&
+    other.channel === job.channel && other.language === job.language && other.version === job.version)));
 
 function sources(row,tenant,routes,events) {
   const r = row.data.response;
@@ -31,7 +37,7 @@ export function noticeDeliveryApi(store,core,provider) {
   function context(p,id) {
     const row = store.read(p.tenant,id);
     if (row.data.format === "dpdp-privacy-workspace") reject(422,"Choose an incident with reviewed affected-person wording.");
-    const events = store.history(p.tenant).filter(e => e.id === id);
+    const events = store.recordHistory(p.tenant,id,["save","notice_delivery"]);
     const jobs = new Map();
     for (const e of events) if (e.action === "notice_delivery") {
       const job = JSON.parse(e.evidence);
@@ -41,9 +47,11 @@ export function noticeDeliveryApi(store,core,provider) {
   }
   function view(p,id) {
     const {row,choices,jobs} = context(p,id);
-    return {revision:row.revision,held:row.held,role:p.role,candidates:choices.filter(c => !jobs.has(c.key) || jobs.get(c.key).state === "cancelled"),jobs:[...jobs.values()]};
+    return {revision:row.revision,held:row.held,role:p.role,candidates:choices.filter(c =>
+      (!jobs.has(c.key) || jobs.get(c.key).state === "cancelled") && !reserved(jobs,c)),jobs:[...jobs.values()]};
   }
   function active(c,job) {
+    if (reserved(c.jobs,job)) reject(409,"This group and version already have a delivery reservation.");
     const source = c.choices.find(candidate => candidate.key === job.key && candidate.binding === job.binding);
     if (!source) reject(409,"Reviewed wording, recipient scope, incident status or prior delivery changed. Reload the incident.");
   }
@@ -97,6 +105,7 @@ export function noticeDeliveryApi(store,core,provider) {
     if (action === "queue") {
       const job=c.choices.find(v=>v.noticeId === body.noticeId && v.routeId === body.routeId);
       if (!job) reject(422,"Choose reviewed affected-person wording and its configured recipient group.");
+      if (reserved(c.jobs,job)) reject(409,"This group and version already have a delivery reservation.");
       if (c.jobs.has(job.key) && c.jobs.get(job.key).state !== "cancelled") reject(409,"This notice and group already have a delivery.");
       commit(p,id,revision,{...job,state:"queued",queuedBy:p.actor,queuedCertificate:p.fingerprint});
     } else {

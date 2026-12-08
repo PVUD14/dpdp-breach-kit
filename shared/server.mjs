@@ -1,5 +1,5 @@
 import https from "node:https";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -8,11 +8,14 @@ import { workspaceApi } from "./api.mjs";
 import { liveAccessFile, parseAccess } from "./access.mjs";
 import { createServiceHealth } from "./service-health.mjs";
 import { createNoticeProvider } from "./notice-provider.mjs";
+import { serveReleaseAssets } from "./assets.mjs";
 import { createProviders } from "./providers.mjs";
 
 const defaultMaxRecordBytes = 1_000_000;
 const base = new URL("./",import.meta.url);
-const assessmentAssets = new Map([
+const releaseAssets = new Map([
+  ["/", [new URL("index.html", base), "text/html; charset=utf-8"]],
+  ["/client.js", [new URL("client.js", base), "application/javascript"]],
   ["/assessment/", [new URL("assessment.html", base), "text/html; charset=utf-8"]],
   ["/assessment/app.js", [new URL("../dist/shared/assessment.js", base), "application/javascript"]],
   ["/assessment/styles.css", [new URL("../dist/shared/assessment.css", base), "text/css"]],
@@ -40,7 +43,7 @@ export function sharedServer(c, validators) {
   const store = openStore(c.database,c.storageKey,c.retentionDays);
   const handleApi = workspaceApi(store, validators, c.maxRecordBytes, createProviders(c.providers), createNoticeProvider(c.noticeDelivery));
   const health = createServiceHealth();
-  const shell = readFileSync(new URL("index.html",base)), script = readFileSync(new URL("client.js",base));
+  const serveAsset = serveReleaseAssets(releaseAssets);
   const server = https.createServer({cert:c.cert,key:c.key,ca:c.ca,requestCert:true,rejectUnauthorized:true,minVersion:"TLSv1.3"}, async (req,res) => {
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
@@ -55,15 +58,7 @@ export function sharedServer(c, validators) {
       health.observe(req,res);
       const path = req.url, method = req.method;
       if (method === "GET" && path === "/assessment") { res.writeHead(302, { Location: "/assessment/" }); res.end(); return; }
-      if (method === "GET" && assessmentAssets.has(path)) {
-        const [file, type] = assessmentAssets.get(path);
-        if (!existsSync(file)) throw new RequestError(503, "Build the application before opening the shared assessment workspace.");
-        res.setHeader("Content-Type", type); res.end(readFileSync(file)); return;
-      }
-      if (method === "GET" && (path === "/" || path === "/client.js")) {
-        res.setHeader("Content-Type",path === "/" ? "text/html; charset=utf-8" : "application/javascript");
-        res.end(path === "/" ? shell : script); return;
-      }
+      if (releaseAssets.has(path) && await serveAsset(req,res)) return;
       const started = performance.now();
       const result = await handleApi(req, principal, resolvePrincipal);
       res.setHeader("Server-Timing", "app;dur=" + (performance.now() - started).toFixed(1));

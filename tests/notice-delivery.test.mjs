@@ -85,3 +85,28 @@ it("recovers an uncertain handoff by receipt readback, preserving simultaneous i
   expect(f.incident().data.response.dispatches).toHaveLength(1);
   expect(f.provider.apply).toHaveBeenCalledTimes(1);
 });
+
+it("reserves the same group and frozen cohort across imported wording aliases",async()=>{
+  const f=fixture();
+  f.route.cohortBinding="first-provider-cohort";
+  f.save(data=>data.response.noticeVersions.push({...data.response.noticeVersions[0],id:"people-copy"}));
+  const alias={action:"queue",noticeId:"people-copy",routeId:"affected"};
+  const original=await f.queue();
+  expect(f.view().candidates).toEqual([]);
+  await expect(f.op(alias)).rejects.toThrow(/reservation/);
+  await f.op({action:"cancel",key:original});
+  const queued=await f.op(alias), key=queued.jobs.find(j=>j.noticeId==="people-copy").key;
+  await f.op({action:"approve",key},reviewer);
+  f.provider.apply.mockResolvedValueOnce({state:"unknown"});
+  expect((await f.op({action:"dispatch",key})).jobs.find(j=>j.key===key).state).toBe("uncertain");
+  const oldGroup=f.route.group;
+  f.route.group="Renamed recipient group";
+  await expect(f.queue()).rejects.toThrow(/reservation/);
+  f.route.group=oldGroup;
+  await f.op({action:"reconcile",key});
+  f.route.group="Renamed recipient group";
+  await expect(f.queue()).rejects.toThrow(/reservation/);
+  expect(f.provider.apply).toHaveBeenCalledTimes(1);
+  f.route.cohortBinding="another-provider-cohort";
+  expect(f.view().candidates.map(item=>item.noticeId)).toContain("people");
+});

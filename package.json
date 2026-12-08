@@ -17,6 +17,7 @@
     "preview": "vite preview --mode app",
     "check:network": "npm run build && node scripts/check-network.mjs",
     "perf:api": "node --experimental-sqlite scripts/load-shared.mjs",
+    "perf:assessments": "node --experimental-sqlite scripts/load-shared.mjs --assessments",
     "perf:browser": "node scripts/check-network.mjs --measure-load",
     "verify:sources": "node scripts/verify-sources.mjs",
     "shared": "node --experimental-sqlite shared/server.mjs",

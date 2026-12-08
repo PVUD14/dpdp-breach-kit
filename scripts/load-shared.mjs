@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { configFromFile, sharedServer } from "../shared/server.mjs";
 
 const stages = [1, 8, 24];
-const seedCount = 256;
+const assessmentLoad = process.argv.includes("--assessments");
+const seedCount = assessmentLoad ? 1024 : 256;
 const journeys = 4;
 const legacy = process.argv.includes("--legacy");
 const listPath = legacy ? "/api/records" : "/api/v1/records";
@@ -34,7 +35,8 @@ async function createIdentities(dir) {
       "-days", "1", "-extfile", "extensions", "-out", name + ".pem"]);
     if (i === 0) continue;
     const cert = await load(name + ".pem"), key = await load(name + ".key");
-    principals.push({ actor: name, role: "editor", tenant: "fictional", fingerprint: new X509Certificate(cert).fingerprint256 });
+    const role = assessmentLoad ? ["editor", "reviewer", "reader"][(i - 1) % 3] : "editor";
+    principals.push({ actor: name, role, tenant: "fictional", fingerprint: new X509Certificate(cert).fingerprint256 });
     clients.push({ cert, key, ca });
   }
   await writeFile(join(dir, "storage.hex"), randomBytes(32).toString("hex"));
@@ -138,6 +140,11 @@ async function run() {
     }
     console.log(JSON.stringify({ node: process.version, platform: process.platform, api: legacy ? "legacy" : "v1",
       initialRecords: seedCount, seedBytes: Buffer.byteLength(JSON.stringify(incident)) }));
+    if (assessmentLoad) {
+      const { runAssessmentLoad } = await import("./load-assessments.mjs");
+      await runAssessmentLoad(port, clients, exchange, summarize);
+      return;
+    }
     for (const users of stages) await runStage(port, clients, users, fixtures, incident);
     async function allPages(path, field) {
       const items = [], seen = new Set();

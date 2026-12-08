@@ -48,6 +48,9 @@ jobs:
       - name: Exercise the shared API with virtual users
         run: npm run perf:api
 
+      - name: Exercise concurrent staff assessment workflows
+        run: npm run perf:assessments
+
       - name: Audit dependencies
         run: npm audit --audit-level=high
 

@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import https from "node:https";
+import { gunzipSync } from "node:zlib";
 import { build } from "vite";
 import { sharedServer, configFromFile } from "../shared/server.mjs";
 import { archive } from "../shared/backup.mjs";
@@ -168,7 +169,9 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
       const req = https.request({host:"127.0.0.1",port:requestPort,method,path,...auth,ca,agent,
         headers:{"X-Workspace-Client":"1","Content-Type":"application/json",...(revision === undefined ? {} : {"If-Match":'"'+revision+'"'}),...extra}},
       res => { const chunks=[]; res.on("data",chunk => chunks.push(chunk)); res.on("end",() => {
-        const text = Buffer.concat(chunks).toString(); accept({status:res.statusCode,reused:req.reusedSocket,headers:res.headers,body:res.headers["content-type"]?.includes("application/json") ? JSON.parse(text):text});
+        const bytes = Buffer.concat(chunks);
+        const text = (res.headers["content-encoding"] === "gzip" ? gunzipSync(bytes) : bytes).toString();
+        accept({status:res.statusCode,reused:req.reusedSocket,headers:res.headers,bytes:bytes.length,body:res.headers["content-type"]?.includes("application/json") ? JSON.parse(text):text});
       }); }); req.on("error",reject); req.end(body === undefined ? undefined : JSON.stringify(body));
     });
   }
@@ -177,6 +180,17 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   await assert.rejects(send(null,"GET","/api/records"));
   assert.equal((await send("unknown","GET","/api/records")).status,403);
   assert.equal((await send("reader","GET","/")).status,200);
+  const encoded = (actor,path,value) => send(actor,"GET",path,undefined,undefined,{"Accept-Encoding":value});
+  const plain = await encoded("reader","/client.js","*;q=1, gzip;q=0");
+  const compressed = await encoded("reader","/client.js","br, gzip");
+  assert.equal(plain.headers["content-encoding"],undefined);
+  assert.equal(compressed.headers["content-encoding"],"gzip");
+  assert.equal(compressed.headers.vary,"Accept-Encoding");
+  assert.equal(compressed.headers["cache-control"],"no-store");
+  assert.equal(compressed.body,plain.body);
+  assert.ok(compressed.bytes < plain.bytes / 2);
+  assert.equal((await encoded("unknown","/client.js","gzip")).status,403);
+  assert.equal((await encoded("reader","/api/v1/identity","gzip")).headers["content-encoding"],undefined);
   assert.equal((await send("editor","PUT",path,{},0)).status,422);
   assert.equal((await send("editor","PUT",path,data,0,{"Sec-Fetch-Site":"cross-site"})).status,403);
   assert.equal((await send("reader","PUT",path,data,0)).status,403);

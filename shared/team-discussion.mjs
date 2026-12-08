@@ -3,7 +3,7 @@ import { RequestError } from "./store.mjs";
 export function readDiscussion(store, principal, id) {
   const row = store.read(principal.tenant, id);
   if (row.data.format !== "dpdp-privacy-workspace") throw new RequestError(422, "Choose a privacy workspace.");
-  const comments = store.history(principal.tenant).filter(e => e.id === id && e.action === "team_comment").map(e => ({
+  const comments = store.recordHistory(principal.tenant,id,["team_comment"]).map(e => ({
     ...JSON.parse(e.evidence), actor: e.actor, fingerprint: e.fingerprint, at: e.at, revision: e.revision, seq: e.seq,
   }));
   return { id, revision: row.revision, comments };

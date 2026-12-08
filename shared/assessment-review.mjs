@@ -10,7 +10,7 @@ const changed = (event, assessmentId) => event.assessmentChanges?.includes(asses
 function context(store, principal, id, validators) {
   const row = store.read(principal.tenant, id);
   if (row.data.format !== "dpdp-privacy-workspace") throw new RequestError(422, "Choose a privacy workspace containing assessments.");
-  const history = store.history(principal.tenant).filter(e => e.id === id);
+  const history = store.recordHistory(principal.tenant,id,["save","execution","assessment_review"]);
   const contentHash = hash(row.data), today = todayIst();
   const assessments = (row.data.assessments ?? []).map(run => {
     const author = history.findLast(e => changed(e,run.id));

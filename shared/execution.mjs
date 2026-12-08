@@ -62,7 +62,7 @@ function candidates(workspace, tenant, workspaceId, core, adapters, when) {
 
 function jobHistory(store,tenant,id) {
   const jobs = new Map();
-  for (const e of store.history(tenant).filter(e => e.id === id && e.action === "execution")) {
+  for (const e of store.recordHistory(tenant,id,["execution"])) {
     const entry = JSON.parse(e.evidence);
     jobs.set(entry.key,entry);
   }
