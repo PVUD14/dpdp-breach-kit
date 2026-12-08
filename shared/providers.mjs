@@ -108,19 +108,20 @@ export function createProviders(config, call = fetch) {
     if (byScope.has(key(d))) throw Error("Duplicate provider destination.");
     byScope.set(key(d),d);
   }
-  function binding(job) {
+  function binding(job, candidate = false) {
     const d = byScope.get(key(job)), p = d && field(d.purposes,job.purposeId);
     if (!d || !p || !field(d.subjects,job.subjectRef)) return null;
     if (job.kind === "withdraw") return d;
     if (d.type !== "listmonk" || !p.exclusive) return null;
-    return job.kind === "erase" || (job.kind === "correct" && job.input && Object.keys(job.input).length === 1 && text(job.input.name) && job.input.name.length <= 200) ? d : null;
+    const validName = job.input && Object.keys(job.input).length === 1 && text(job.input.name) && job.input.name.length <= 200;
+    return job.kind === "erase" || (job.kind === "correct" && (validName || (candidate && job.input === undefined))) ? d : null;
   }
   function run(job, authorize) {
     const d = binding(job);
     if (!d) throw Error("No approved provider binding for this operation.");
     return d.type === "tsi" ? tsi(d,job,authorize,call) : listmonk(d,job,authorize,call);
   }
-  return {supports:job=>Boolean(binding(job)),readback:job=>run(job,null),apply(job,{authorize}) {
+  return {supports:job=>Boolean(binding(job,true)),readback:job=>run(job,null),apply(job,{authorize}) {
     if (typeof authorize !== "function") throw Error("A live authorization check is required.");
     return run(job,authorize);
   }};

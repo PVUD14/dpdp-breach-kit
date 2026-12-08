@@ -159,7 +159,7 @@ export function openStore(path, key, retentionDays) {
           rememberPurge.run(retiredToken(tenant,id));
           audit(tenant,principal,id,revision,operation,body.evidence); return {id,revision,purged:true};
         }
-        const json = JSON.stringify(operation === "save" ? body : before);
+        const json = JSON.stringify(operation === "save" ? body : operation === "execution" && body.workspace ? body.workspace : before);
         const encrypted = seal(key,recordContext(row),Buffer.from(json));
         db.prepare("INSERT OR REPLACE INTO records VALUES(?,?,?,?,?,?)").run(tenant,id,revision,row.expires,row.held,encrypted);
         audit(tenant,principal,id,revision,operation,operation === "save" ? digest(Buffer.from(json)) : body.evidence);

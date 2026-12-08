@@ -40,6 +40,8 @@ Run `npm run shared -- /private/path/config.json`. Import the client identity in
 
 ## Roles and records
 
+The shared home page also provides **Downstream actions**. Configure scoped listmonk or TSI mappings, queue one instruction, obtain independent approval, and reconcile provider receipts from this page. See the [downstream operator guide](../docs/PROVIDERS.md).
+
 ### Workspace API
 
 The service exposes its versioned API on the same HTTPS origin as the operator interface. Certificate mapping supplies the tenant and role on every request. Clients send `X-Workspace-Client: 1`. The shared interface uses these endpoints. Existing integrations can continue to use the original `/api/records` and `/api/history` endpoints with their original response formats.

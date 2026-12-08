@@ -1,0 +1,19 @@
+# Downstream execution
+
+Open the shared service, select an authorised privacy workspace, and load its execution queue. A candidate comes from a recorded withdrawal, a verified correction, or an erasure bound to a verified request in the same service. Operators can queue only explicitly configured destination, purpose and subject mappings. See [provider setup](../docs/PROVIDERS.md). Add `"providersFile": "providers.json"` to the private service config. Credentials are retrieved by the adapters from the operator environment.
+
+An editor or custodian queues the instruction. A reviewer or custodian with a different mapped actor and certificate checks the destination, source and any proposed display-name correction and approves it. Editors or custodians may cancel unstarted work. After changing the source, cancel the old queued/approved job and queue a fresh instruction for review.
+
+Dispatch checks the approved source and current revision, writes a durable reservation to the encrypted audit ledger, and checks access immediately before the provider write. A new grant for this subject and purpose blocks an earlier withdrawal. Erasure requires a matching verified subject, activity, destination, due date and current reviewed retention evidence. A case hold, active erasure hold, or unelapsed minimum blocks dispatch. The provider must support precisely the approved scope. An accepted external instruction can already be in progress when someone records a later hold.
+
+A confirmed withdrawal updates the consent delivery record for that destination. A confirmed erasure records the sent and confirmed events for its target. The confirmation is committed in the same SQLite transaction as the queue receipt. Correction retains the provider receipt for the staff member to review before sending the private response to the individual.
+
+If a connection fails, the job becomes uncertain. Reconcile it through readback. If the application exits during a call, the job remains running and can be reconciled after the two-minute reservation. Reconciliation never initiates a provider mutation. A positive readback confirms the result. An authoritative negative readback can return the job to approved for a new dispatch. An unavailable, inconclusive or unmapped destination remains unresolved. TSI may require a record reference recovered by the operator from its own history. Keys and provider credentials stay outside the public application.
+
+## Worker and API
+
+Run `node ops/drain-execution.mjs worker.json` once, or invoke it from an organisation scheduler. Fields in a private worker configuration are `origin` (the shared service's HTTPS origin), `ca`, `cert`, `key` (PEM paths relative to the config) and `workspaces` (an explicit list of permitted shared record UUIDs). Give this worker an editor certificate limited to those cases. Each invocation advances eligible jobs once, skips active reservations and held workspaces, and prints only confirmed/pending/conflict counts. Investigate nonzero exits or unresolved jobs. Independent approval remains a separate staff action.
+
+`GET /api/v1/records/{id}/execution` returns revision, available mappings and job states. `POST` to the same path with `If-Match`, `X-Workspace-Client: 1` and JSON. A queue request uses action `queue`, kind `withdraw`, `correct` or `erase`, sourceId, purposeId, destination and, for correction, `input: {"name":"reviewed display name"}`. All subsequent actions take the server job key and an action of `approve`, `dispatch`, `reconcile` or `cancel`. Only reconcile accepts an optional provider reference. Access to a record includes its job history; keep each workspace restricted to the appropriate case team.
+
+The pilot tests use HTTPS identities, an isolated shared database, a person portal, a local provider fixture and the worker command. Live sender credentials, authority to change the target data and organisation-specific mappings belong to the operator.

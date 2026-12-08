@@ -7,7 +7,36 @@ export async function checkSharedCheckout(send, check) {
   let writes = 0, role = "editor", reviews = 0;
   const receipts = [];
   const html = await readFile(new URL("../shared/index.html",import.meta.url)), js = await readFile(new URL("../shared/client.js",import.meta.url));
+  const candidate = {kind:"correct",sourceId:"correction-fixture",subjectRef:"fixture-ref",purposeId:"profile",destination:"Company CRM"};
+  const jobs = [];
+  let deliveries = 0;
+  async function simulateExecution(req,res,row) {
+    const json = (code,value) => { res.writeHead(code,{"Content-Type":"application/json"}); res.end(JSON.stringify(value)); };
+    if (req.method === "POST") {
+      const chunks=[]; for await (const chunk of req) chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString());
+      if (req.headers["if-match"] !== '"'+row.revision+'"') return json(409,{error:"Review the latest revision"});
+      if (body.action === "queue") {
+        if (role !== "editor" || body.sourceId !== candidate.sourceId || body.input?.name !== "Updated fixture") return json(422,{error:"Check the instruction"});
+        jobs.push({...candidate,key:"fixture-key",input:body.input,queuedBy:"Operator",state:"queued"});
+      } else {
+        const job=jobs.find(j => j.key === body.key);
+        if (!job) return json(404,{error:"Unknown job"});
+        if (body.action === "approve" && role === "reviewer" && job.state === "queued") job.state = "approved";
+        else if (body.action === "dispatch" && role === "editor" && job.state === "approved") {
+          deliveries++; job.state="uncertain";
+        } else if(body.action === "reconcile" && role === "editor" && job.state === "uncertain" && body.reference === "provider-fixture") {
+          job.state="confirmed"; job.reference=body.reference;
+        } else return json(409,{error:"Check the operation"});
+      }
+      row.revision++;
+    }
+    json(200,{role,revision:row.revision,held:Boolean(row.held),candidates:jobs.length ? [] : [candidate],jobs});
+  }
+
   const served = http.createServer((req,res) => {
+    const executionRow = rows.find(r => req.url === "/api/v1/records/" + r.id + "/execution");
+    if (executionRow) { simulateExecution(req,res,executionRow).catch(() => res.destroy()); return; }
     req.resume();
     if (req.url === "/" || req.url === "/client.js") {
       res.setHeader("Content-Type",req.url === "/" ? "text/html" : "application/javascript");
@@ -97,6 +126,21 @@ export async function checkSharedCheckout(send, check) {
     check("shared assessment submits a decision against the loaded revision", await until(ctrl("status")+'.textContent.includes("Authenticated review recorded")') && reviews === 1);
     await click("load-review");
     check("shared assessment presents saved receipts and export", await until(ctrl("review-receipts")+'.textContent.includes("Independent reviewer")') && await evalPage('!'+ctrl("export-reviews")+'.disabled'));
+    role = "editor"; await click("load-execution");
+    check("execution offers only the selected workspace instructions",await until(ctrl("exec-candidate")+'.options.length === 1 && !'+ctrl("queue-controls")+'.disabled'));
+    await click("exec-queue");
+    check("correction requires a replacement value before queueing",await until(ctrl("status")+'.textContent.includes("Enter the corrected name")') && jobs.length === 0);
+    await evalPage(ctrl("exec-name")+'.value = "Updated fixture"'); await click("exec-queue");
+    check("execution queue records a revision and shows the submitted correction",await until(ctrl("exec-details")+'.textContent.includes("Updated fixture") && '+ctrl("exec-details")+'.textContent.includes("queued") && '+ctrl("exec-approve")+'.disabled'));
+    await click("more-records");
+    check("changing selected workspace clears pending execution controls",await until(ctrl("records")+'.value === '+JSON.stringify(b)+' && '+ctrl("execution-controls")+'.disabled && !'+ctrl("exec-details")+'.textContent'));
+    await click("refresh"); await until(ctrl("records")+'.value === '+JSON.stringify(a));
+    role = "reviewer"; await click("load-execution"); await until('!'+ctrl("exec-approve")+'.disabled'); await click("exec-approve");
+    check("reviewer can approve but cannot dispatch an instruction",await until(ctrl("exec-details")+'.textContent.includes("approved") && '+ctrl("exec-dispatch")+'.disabled'));
+    role = "editor"; await click("load-execution"); await until('!'+ctrl("exec-dispatch")+'.disabled'); await click("exec-dispatch");
+    check("uncertain provider write permits readback and blocks a duplicate dispatch",await until(ctrl("exec-details")+'.textContent.includes("uncertain") && !'+ctrl("exec-reconcile")+'.disabled && '+ctrl("exec-dispatch")+'.disabled') && deliveries===1);
+    await evalPage(ctrl("exec-reference")+'.value="provider-fixture"'); await click("exec-reconcile");
+    check("confirmed readback exposes the provider reference without a second write",await until(ctrl("exec-receipt")+'.textContent.includes("provider-fixture") && '+ctrl("exec-details")+'.textContent.includes("confirmed")') && deliveries===1);
   } finally {
     if (targetId) await send("Target.closeTarget",{targetId});
     await new Promise(resolve => {

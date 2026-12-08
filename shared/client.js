@@ -4,25 +4,28 @@ let checkoutGeneration = 0;
 let recordsRequest = 0, historyRequest = 0;
 let recordsCursor = null, historyCursor = null;
 let reviewCheckout = null, reviewRequest = 0;
+let executionView = null, executionRequest = 0;
 function resetReview() {
   reviewRequest++; reviewCheckout = null; el("review-actions").disabled = true; el("export-reviews").disabled = true;
   el("review-assessment").replaceChildren(); el("review-content").textContent = ""; el("review-receipts").textContent = "";
   el("review-identity").textContent = ""; el("review-note").value = "";
 }
 function resetCheckout() {
+  resetExecution();
   resetReview();
   checkoutGeneration++;
   el("reference").value = "";
   el("file").value = "";
 }
 el("records").addEventListener("change", resetCheckout);
-el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; resetReview(); });
+el("reference").addEventListener("input", () => { checkoutGeneration++; el("file").value = ""; resetReview(); resetExecution(); });
 const say = message => { el("status").textContent = message; };
 async function api(path, options={}) {
+  const generation = checkoutGeneration;
   const response = await fetch("/api/v1/" + path,{...options,headers:{"X-Workspace-Client":"1",...options.headers}});
   const value = await response.json();
   if (!response.ok) {
-    if (response.status === 409) resetCheckout();
+    if (response.status === 409 && generation === checkoutGeneration) resetCheckout();
     throw Error(value.error || "Request failed.");
   }
   return value;
@@ -32,7 +35,9 @@ function pagePath(collection, cursor) {
   return cursor ? collection + "?after=" + encodeURIComponent(cursor) : collection;
 }
 function recordOption(row) {
-  return new Option(row.id + " · revision " + row.revision + " · " + (row.held ? "on hold" : "expires " + row.expires),row.id);
+  const option = new Option(row.id + " · revision " + row.revision + " · " + (row.held ? "on hold" : "expires " + row.expires),row.id);
+  option.dataset.expiry = row.expires ?? "";
+  return option;
 }
 async function refresh(cursor = null) {
   const request = ++recordsRequest;
@@ -49,6 +54,7 @@ async function refresh(cursor = null) {
   if (previous) selection.value = selected;
   if (el("reference").value && (!previous || el("reference").value !== previous.id + "@" + previous.revision)) resetCheckout();
   if (reviewCheckout && (!previous || reviewCheckout.revision !== previous.revision)) resetReview();
+  if (executionView && (!previous || executionView.revision !== previous.revision)) resetExecution();
 }
 function reference() {
   const parts = el("reference").value.trim().split(/\s*@\s*/);
@@ -162,4 +168,87 @@ on("export-reviews", () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
   const link = document.createElement("a"); link.href = url; link.download = "assessment-review-receipts.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+const executionLabels = {withdraw:"Withdrawal", correct:"Correction", erase:"Erasure"};
+function instructionLabel(item) {
+  return (executionLabels[item.kind] || item.kind) + " · " + item.destination + " · " + item.subjectRef + " · " + item.purposeId;
+}
+function resetExecution() {
+  executionRequest++; executionView = null;
+  for (const id of ["exec-candidate","exec-job"]) el(id).replaceChildren();
+  for (const id of ["exec-name","exec-reference"]) el(id).value = "";
+  for (const id of ["exec-details","exec-receipt","execution-status"]) el(id).textContent = "";
+  el("queue-controls").disabled = el("execution-controls").disabled = true;
+  el("exec-name-field").hidden = el("exec-reference-field").hidden = true;
+}
+function executionControls() {
+  if (!executionView) return;
+  const {role, held, jobs, candidates} = executionView;
+  const candidate = candidates[el("exec-candidate").selectedIndex], job = jobs.find(j => j.key === el("exec-job").value);
+  const editor = role === "editor" || role === "custodian";
+  el("queue-controls").disabled = held || !editor || !candidate;
+  el("exec-name-field").hidden = candidate?.kind !== "correct";
+  el("execution-controls").disabled = !job;
+  el("exec-details").textContent = job ? "Status: " + job.state + " · source " + job.sourceId + " · queued by " + job.queuedBy +
+    (job.input?.name ? " · corrected name: " + job.input.name : "") : "No instructions are queued.";
+  el("exec-receipt").textContent = job?.reference ? "Provider reference: " + job.reference : "";
+  el("exec-approve").disabled = held || !["reviewer","custodian"].includes(role) || job?.state !== "queued";
+  el("exec-dispatch").disabled = held || !editor || job?.state !== "approved";
+  el("exec-cancel").disabled = held || !editor || !["queued","approved"].includes(job?.state);
+  const reconcile = !held && editor && ["running","uncertain"].includes(job?.state);
+  el("exec-reference-field").hidden = !reconcile;
+  el("exec-reconcile").disabled = !reconcile;
+}
+function showExecution(id, data, previousKey) {
+  executionView = {...data,id};
+  el("exec-candidate").replaceChildren(...data.candidates.map((c,i) => new Option(instructionLabel(c) + " · " + c.sourceId,String(i))));
+  el("exec-job").replaceChildren(...data.jobs.map(j => new Option(instructionLabel(j) + " · " + j.state,j.key)));
+  if (data.jobs.some(j => j.key === previousKey)) el("exec-job").value = previousKey;
+  el("execution-status").textContent = "Revision " + data.revision + " · " + data.candidates.length + " eligible instructions · " + data.jobs.length + " queued or processed." + (data.held ? " This workspace is on hold." : "");
+  executionControls();
+}
+el("exec-candidate").addEventListener("change", () => { el("exec-name").value = ""; executionControls(); });
+el("exec-job").addEventListener("change", () => { el("exec-reference").value = ""; executionControls(); });
+on("load-execution", async () => {
+  const id = el("records").value;
+  if (!id) throw Error("Select a privacy workspace first.");
+  resetExecution();
+  const request = executionRequest;
+  const data = await api("records/" + id + "/execution");
+  if (request === executionRequest && el("records").value === id) showExecution(id,data);
+});
+async function execute(action) {
+  const view = executionView;
+  if (!view || view.id !== el("records").value) throw Error("Load the selected workspace's actions first.");
+  const request = ++executionRequest, key = el("exec-job").value;
+  let body;
+  if (action === "queue") {
+    const candidate = view.candidates[el("exec-candidate").selectedIndex];
+    if (!candidate) throw Error("Choose an eligible instruction.");
+    const {kind, sourceId, purposeId, destination} = candidate;
+    body = {action, kind, sourceId, purposeId, destination};
+    if (kind === "correct") {
+      const name = el("exec-name").value.trim(); if (!name) throw Error("Enter the corrected name.");
+      body.input = {name};
+    }
+  } else {
+    if (!key) throw Error("Choose a queued instruction.");
+    body = {action,key};
+    if (action === "reconcile" && el("exec-reference").value.trim()) body.reference = el("exec-reference").value.trim();
+  }
+  el("queue-controls").disabled = el("execution-controls").disabled = true;
+  try {
+    const data = await api("records/" + view.id + "/execution", {method:"POST", headers:{"Content-Type":"application/json","If-Match":'"'+view.revision+'"'},body:JSON.stringify(body)});
+    if (request !== executionRequest || el("records").value !== view.id) return;
+    recordsRequest++;
+    resetCheckout();
+    const option = el("records").selectedOptions[0];
+    option.text = recordOption({id:view.id,revision:data.revision,expires:option.dataset.expiry,held:data.held}).text;
+    showExecution(view.id,data,key);
+    say("Instruction status refreshed at revision " + data.revision + ".");
+  } catch (error) {
+    if (request === executionRequest) resetExecution();
+    throw Error(error.message + " Load actions again to check the recorded outcome.");
+  }
+}
+for (const action of ["queue","approve","dispatch","reconcile","cancel"]) on("exec-"+action, () => execute(action));
 refresh().catch(error => say(error.message));

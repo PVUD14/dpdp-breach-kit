@@ -14,6 +14,7 @@ import { sharedServer, configFromFile } from "../shared/server.mjs";
 import { archive } from "../shared/backup.mjs";
 import { openStore } from "../shared/store.mjs";
 import { completedScopeReview } from "../scripts/assessment-fixtures.mjs";
+import { checkConnectorService } from "./connector-service.mjs";
 
 async function checkGateway(send, config, data) {
   const api = "/api/v1";
@@ -223,6 +224,7 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   assert.deepEqual(history.map(e => e.action),["save","save","hold","release","retain","purge"]);
   assert.equal(history.at(-1).actor,"custodian");
   await t.test("v1 gateway enforces role and revision checks and returns complete tenant-scoped pages", () => checkGateway(send, config, data));
+  await t.test("authenticated execution queue confirms a portal withdrawal at a scoped provider", () => checkConnectorService(config,validators,send,dir));
   await t.test("authenticated assessment reviews bind independent identity, revision and content", async () => {
     const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
     const run = completedScopeReview(validators, today);

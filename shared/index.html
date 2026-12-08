@@ -10,6 +10,23 @@
 <fieldset id="policy"><legend>Retention decisions</legend>
 <label>Authority or evidence reference <input id="evidence"></label> <label>Retention deadline in UTC <input id="expiry" placeholder="2028-05-01T00:00:00.000Z"></label>
 <button id="hold">Record hold</button> <button id="release">Release hold</button> <button id="retain">Set deadline</button> <button id="purge">Purge expired record</button></fieldset>
+<section aria-labelledby="execution-heading">
+<h2 id="execution-heading">Downstream actions</h2>
+<button type="button" id="load-execution">Load actions for selected workspace</button>
+<p id="execution-status" role="status"></p>
+<fieldset id="queue-controls" disabled><legend>Queue a reviewed instruction</legend>
+<label>Instruction and destination <select id="exec-candidate"></select></label>
+<label id="exec-name-field" hidden>Corrected name <input id="exec-name" maxlength="200" autocomplete="off"></label>
+<button type="button" id="exec-queue">Queue instruction</button></fieldset>
+<fieldset id="execution-controls" disabled><legend>Approval and delivery</legend>
+<label>Queued instruction <select id="exec-job"></select></label>
+<p id="exec-details"></p>
+<p id="exec-receipt"></p>
+<button type="button" id="exec-approve">Approve selected instruction</button>
+<button type="button" id="exec-cancel">Cancel unstarted instruction</button>
+<button type="button" id="exec-dispatch">Send approved instruction</button>
+<label id="exec-reference-field" hidden>Provider reference (if available) <input id="exec-reference" autocomplete="off" maxlength="250"></label>
+<button type="button" id="exec-reconcile">Check provider outcome</button></fieldset></section>
 <section aria-label="Assessment review"><h2>Assessment review</h2>
 <p>Load the selected workspace to inspect its scope, control tests and evidence references. An independent reviewer or custodian can record a decision with their certificate identity. Any later upload requires a fresh review.</p>
 <button id="load-review">Load assessment for review</button><p id="review-identity"></p>
