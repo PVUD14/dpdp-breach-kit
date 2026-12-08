@@ -42,6 +42,14 @@ export async function checkSharedAssessment(send, check, events) {
   const until = async expression => { for (let n = 0; n < 100; n++) { if (await evaluate(expression)) return true; await new Promise(r => setTimeout(r, 60)); } return false; };
   const click = label => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(label)} && b.getClientRects().length); if (!b) throw Error('Missing button: ' + ${JSON.stringify(label)} + ' | ' + document.body.textContent.slice(0,1800)); b.click(); })()`);
   const set = (id, value) => evaluate(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', {bubbles:true})); e.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+  async function reopen() {
+    await evaluate("window.fixtureBeforeReload = true");
+    await s("Page.reload");
+    if (!await until("!window.fixtureBeforeReload && document.getElementById('shared-records')?.options.length === 1 && !document.getElementById('shared-open').disabled"))
+      throw Error("The fresh shared workspace did not finish loading.");
+    await click("Open selected workspace");
+    if (!await until("!!document.querySelector('.assessment-module')")) throw Error("Opening the saved assessment failed.");
+  }
   try {
     for (const method of ["Page.enable", "Runtime.enable", "Log.enable", "Network.enable"]) await s(method);
     await s("Page.navigate", { url: origin + "/assessment/" });
@@ -53,7 +61,7 @@ export async function checkSharedAssessment(send, check, events) {
     for (const [key,value] of [["company-name", "Shared fixture company"], ["company-industry", "Software"], ["company-services", "Customer support"], ["company-owner", "Privacy lead"]]) await set("readiness-" + key, value);
     await click("Save company profile");
     check("shared company forms save directly to the service", await until("document.getElementById('shared-save-status').textContent.includes('revision 2')") && rows.get(id).data.assessments[0].company.name === "Shared fixture company");
-    await s("Page.reload"); await until("document.getElementById('shared-records')?.options.length === 1"); await click("Open selected workspace");
+    await reopen();
     check("shared company progress survives a fresh page session", await until("document.querySelector('.readiness-hero')?.textContent.includes('Shared fixture company')"));
     await click("Company profile");
     rows.get(id).revision++;
@@ -67,7 +75,7 @@ export async function checkSharedAssessment(send, check, events) {
     await evaluate("document.querySelector('[data-external-discussion] textarea').value = 'Please check the scope'; document.querySelector('[data-external-discussion] textarea').dispatchEvent(new Event('input', {bubbles:true}))");
     await click("Post authenticated comment");
     check("shared team discussion uses authenticated identity and persists outside editable notes", await until("document.getElementById('shared-status').textContent === 'Authenticated comment saved.'") && comments.length === 1 && comments[0].actor === "Authenticated colleague" && !rows.get(id).data.assessments[0].team?.comments.length);
-    role = "reviewer"; await s("Page.reload"); await until("document.getElementById('shared-records')?.options.length === 1"); await click("Open selected workspace"); await until("!!document.querySelector('.assessment-module')");
+    role = "reviewer"; await reopen();
     await click("Company profile");
     check("shared reviewers can inspect company data but cannot edit it", await evaluate("document.getElementById('readiness-company-name').matches(':disabled') && document.getElementById('shared-create').disabled"));
     await click("Team workspace");
