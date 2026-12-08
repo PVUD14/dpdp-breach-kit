@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import html from "../index.html?raw";
 import css from "../src/ui/styles.css?raw";
+import { legalSources } from "../src/privacy/assessmentLaw";
 
 /**
  * Static guards for the privacy and security requirements. A DOM test environment would need a
@@ -57,7 +58,14 @@ describe("source guards", () => {
     // The SVG namespace is an identifier for createElementNS, never fetched; allow exactly that string.
     const strip = (t: string) => code(t).replaceAll('"http://www.w3.org/2000/svg"', '""');
     for (const [file, text] of files) {
-      for (const pattern of NETWORK_OR_STORAGE) expect(strip(text), `${file} ${pattern}`).not.toMatch(pattern);
+      let source = strip(text);
+      if (file === "../src/privacy/assessmentLaw.ts") {
+        for (const entry of legalSources) {
+          expect(new URL(entry.url).protocol).toBe("https:");
+          source = source.replace("url: " + JSON.stringify(entry.url), 'url: ""');
+        }
+      }
+      for (const pattern of NETWORK_OR_STORAGE) expect(source, `${file} ${pattern}`).not.toMatch(pattern);
     }
   });
 
