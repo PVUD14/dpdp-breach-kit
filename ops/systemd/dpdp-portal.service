@@ -1,0 +1,17 @@
+[Unit]
+Description=Private DPDP individual portal
+After=network.target dpdp.service
+
+[Service]
+User=dpdp-portal
+Group=dpdp-portal
+UMask=0077
+ExecStart=/usr/bin/node /opt/dpdp/release.mjs portal /opt/dpdp /etc/dpdp-portal/config.json
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

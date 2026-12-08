@@ -14,6 +14,7 @@
  * Usage: npm run check:network   (builds dist/app first)
  *        node scripts/check-network.mjs --assessment-only   (existing build)
  */
+import { checkPrincipalPortal } from "./check-principal-portal.mjs";
 import { checkSharedCheckout } from "./check-shared-checkout.mjs";
 import { checkAssessment } from "./check-assessment.mjs";
 import { checkReadiness } from "./check-readiness.mjs";
@@ -29,6 +30,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP_DIR = path.join(ROOT, "dist", "app");
 const BASE_PATH = process.env.CHECK_BASE_PATH ?? "";
 const measureLoad = process.argv.includes("--measure-load");
+const portalOnly = process.argv.includes("--portal-only");
 if (BASE_PATH && !/^\/[a-zA-Z0-9_-]+$/.test(BASE_PATH)) throw new Error("CHECK_BASE_PATH must be a single /repository-name prefix.");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -175,7 +177,7 @@ async function main() {
       await measureBrowser(send, `${origin}${BASE_PATH}/index.html`, version.Browser);
       return 0;
     }
-    if (!process.argv.includes("--assessment-only")) {
+    if (!portalOnly && !process.argv.includes("--assessment-only")) {
     const { result: { targetId } } = await send("Target.createTarget", { url: "about:blank" });
     const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
     const s = (method, params) => send(method, params, sessionId);
@@ -683,10 +685,13 @@ async function main() {
     for (const u of requests) console.log(`  ${u.length > 100 ? `${u.slice(0, 100)}…` : u}`);
     console.log("");
     }
-    await checkAssessment(send,check,origin + BASE_PATH,work,downloads,events);
-    await checkReadiness(send,check,origin + BASE_PATH,work,downloads,events);
-    await checkSharedCheckout(send,check);
-    await checkSharedAssessment(send,check,events);
+    if (!portalOnly) {
+      await checkAssessment(send,check,origin + BASE_PATH,work,downloads,events);
+      await checkReadiness(send,check,origin + BASE_PATH,work,downloads,events);
+      await checkSharedCheckout(send,check);
+      await checkSharedAssessment(send,check,events);
+    }
+    await checkPrincipalPortal(send,check);
   } finally {
     // Ask Chrome to exit cleanly; cleanup() kills it if it has not exited within 3 s.
     await Promise.race([send("Browser.close"), sleep(3000)]);

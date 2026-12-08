@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My privacy requests</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to privacy requests</a>
+  <main id="main">
+    <h1>My privacy requests</h1>
+    <div class="account">
+      <label id="account-label" hidden>Show information for <select id="account"></select></label>
+      <button type="button" id="refresh">Refresh status</button>
+    </div>
+    <p id="status" role="status" tabindex="-1">Opening your privacy account…</p>
+    <div id="workspace" hidden>
+      <section aria-labelledby="notices-title">
+        <h2 id="notices-title">Privacy notices</h2>
+        <div id="notices"></div>
+      </section>
+      <section aria-labelledby="choices-title">
+        <h2 id="choices-title">My consent choices</h2>
+        <div id="choices"></div>
+      </section>
+      <section id="rights-section" aria-labelledby="rights-title">
+        <h2 id="rights-title">Make a privacy request</h2>
+        <form id="rights">
+          <label>Service <select id="service" required></select></label>
+          <label>What do you want to do?
+            <select id="kind" required>
+              <option value="access">Access my data</option>
+              <option value="correction">Correct my data</option>
+              <option value="completion">Complete missing data</option>
+              <option value="update">Update my data</option>
+              <option value="erasure">Erase my data</option>
+              <option value="nomination">Nominate a representative</option>
+              <option value="grievance">Raise a grievance</option>
+            </select>
+          </label>
+          <label id="nominee-field" hidden>Nominee reference <input id="nominee" maxlength="120"></label>
+          <label>Request details <textarea id="details" rows="3" maxlength="2000" aria-describedby="details-help"></textarea></label>
+          <p class="hint" id="details-help">Include only the details needed to handle the request. Omit passwords and identity-document numbers.</p>
+          <p class="hint" id="grievance-period" hidden></p>
+          <button type="submit" class="primary">Send request</button>
+        </form>
+      </section>
+      <section aria-labelledby="cases-title">
+        <h2 id="cases-title">My cases and private replies</h2>
+        <div id="cases"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

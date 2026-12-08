@@ -24,6 +24,8 @@ The shared service includes a [versioned workspace API](shared/README.md#workspa
 
 **Management briefing:** [PDF](docs/management/DPDP-Readiness-Management-Brief.pdf) · [editable Word document](docs/management/DPDP-Readiness-Management-Brief.docx) · [text version](docs/management/DPDP-Readiness-Management-Brief.md). The briefing explains the application's purpose, features, departmental benefits, operating limits and a proposed company pilot.
 
+The optional [individual portal](docs/PORTAL.md) uses a separate HTTPS origin for published notices, consent, rights requests, case status and private replies.
+
 ## Start here
 
 - **Browser demo (pending first deployment):** [Breach Guide on GitHub Pages](https://pvud14.github.io/dpdp-breach-kit/).

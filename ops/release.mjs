@@ -23,7 +23,7 @@ export async function selectedRelease(root) {
 
 async function main() {
   const [command, rootArg, argument] = process.argv.slice(2);
-  if (!rootArg || !argument) throw Error("Usage: release.mjs select|serve|backup|probe ROOT COMMIT_OR_CONFIG");
+  if (!rootArg || !argument) throw Error("Usage: release.mjs select|serve|portal|backup|probe ROOT COMMIT_OR_CONFIG");
   const root = resolve(rootArg);
   if (command === "select") return selectRelease(root, argument);
   const dir = await selectedRelease(root);
@@ -33,6 +33,10 @@ async function main() {
     const config = configFromFile(argument), validators = await code("dist/dpdp-breach-core.js");
     const server = sharedServer(config, validators);
     server.listen(config.port, config.host);
+    for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => server.close());
+  } else if (command === "portal") {
+    const {startPortal} = await code("portal/server.mjs");
+    const server = await startPortal(argument);
     for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => server.close());
   } else if (command === "backup") {
     const {verifiedBackup} = await code("ops/verified-backup.mjs");

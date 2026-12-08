@@ -13,6 +13,7 @@ export interface RightsEvent {
 }
 export interface RightsCase {
   request: RightsRequest; receivedAt: string; targetDays: number | null; events: RightsEvent[];
+  portalSubmission?: { actor: string; role: string; authority: string };
 }
 export interface RightsReply {
   businessContact?: string;
@@ -38,8 +39,11 @@ export function rightsCasesIssue(data: unknown): string | null {
   if (!Array.isArray(data)) return "Rights cases must be an array.";
   const ids = new Set<string>();
   for (const item of data) {
-    if (!objectWithKeys(item, ["request","receivedAt","targetDays","events"]) || !validRequest(item["request"]) ||
+    if (!objectWithKeys(item, ["request","receivedAt","targetDays","events","portalSubmission"]) || !validRequest(item["request"]) ||
         !time(item["receivedAt"]) || !Array.isArray(item["events"])) return "Check the rights request and receipt time.";
+    const submission = item["portalSubmission"];
+    if (submission !== undefined && (!objectWithKeys(submission,["actor","role","authority"]) || !isText(submission["actor"]) ||
+        !["self","representative","guardian","nominee"].includes(String(submission["role"])) || !isText(submission["authority"],submission["role"] === "self"))) return "Check the authenticated portal submission reference.";
     const request = item["request"], days = item["targetDays"];
     if (ids.has(request.id)) return "Duplicate rights request reference.";
     ids.add(request.id);

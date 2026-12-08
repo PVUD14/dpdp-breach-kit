@@ -20,6 +20,7 @@
     "perf:browser": "node scripts/check-network.mjs --measure-load",
     "verify:sources": "node scripts/verify-sources.mjs",
     "shared": "node --experimental-sqlite shared/server.mjs",
+    "portal": "node portal/server.mjs",
     "test:shared": "node --experimental-sqlite --test tests/shared-operations.mjs"
   },
   "engines": {
