@@ -1,0 +1,25 @@
+name: Marketing pilot providers
+on:
+  push:
+    branches: [version-5]
+    paths:
+      - 'shared/*provider*'
+      - 'shared/*execution*'
+      - 'scripts/listmonk-smoke/**'
+      - '.github/workflows/provider-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  listmonk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - name: Verify withdrawal against a temporary stock listmonk instance
+        run: bash scripts/listmonk-smoke/run.sh

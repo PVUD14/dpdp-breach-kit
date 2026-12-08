@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createProviders } from "../../shared/providers.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -65,6 +67,18 @@ try {
     assert.equal(check.data.consent_granted, expected, "Incorrect grant after partial withdrawal: " + required_purpose_id);
   }
   const missing = "synthetic-absent";
+  const second = "pilot-user";
+  assert.equal((await provider({...grant,user_id:second})).data.success,true);
+  const scope = {workspaceId:randomUUID(),tenant:"pilot",destination:"TSI"};
+  const adapters = createProviders({destinations:[{...scope,type:"tsi",baseUrl,keyEnv:"TSI_API_KEY",secretEnv:"TSI_API_SECRET",
+    subjects:{customer:second},purposes:configData.purposes}]});
+  const queued = {...scope,key:randomUUID(),sourceId:randomUUID(),subjectRef:"customer",purposeId:"local",kind:"withdraw",input:null};
+  let approvals = 0;
+  const sent = await adapters.apply(queued,{authorize(){ approvals++; }});
+  assert.equal(approvals,1);
+  assert.equal(sent.state,"confirmed");
+  assert.equal((await adapters.readback({...queued,reference:sent.reference})).state,"confirmed");
+  assert.equal((await provider({_func:"validate_consent",user_id:second,required_purpose_id:"p2"})).data.consent_granted,true);
   const noMatch = await provider({ _func: "withdraw_consent", user_id: missing, policy_id: "policy7", purpose_ids: ["p1"] });
   assert.equal(noMatch.status, 200);
   assert.equal(noMatch.data.success, false);

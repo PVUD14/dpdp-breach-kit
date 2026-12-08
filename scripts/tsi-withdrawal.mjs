@@ -42,7 +42,9 @@ export async function processWithdrawal(task, config, call = fetch, existingReco
     if (stored.id !== recordId || stored.policy_id !== binding.policyId || stored.user_id !== task.subjectRef ||
         points.length !== 1 || points[0].consent_granted !== false) throw Error("Record does not confirm withdrawal.");
   } catch {
-    throw Error("Unable to verify TSI record " + recordId + ". Reconcile this reference before repeating a withdrawal.");
+    const error = Error("Unable to verify TSI record " + recordId + ". Reconcile this reference before repeating a withdrawal.");
+    error.recordId = recordId;
+    throw error;
   }
   return { format: "dpdp-tsi-receipt/1", eventId: task.eventId, destination: task.destination, purposeId: task.purposeId,
     subjectRef: task.subjectRef, at: new Date().toISOString(), reference: recordId };

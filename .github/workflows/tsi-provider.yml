@@ -1,6 +1,13 @@
 name: TSI provider contract
 
 on:
+  push:
+    branches: [version-5]
+    paths:
+      - 'shared/providers.mjs'
+      - 'scripts/tsi-withdrawal.mjs'
+      - 'scripts/tsi-provider-smoke/**'
+      - '.github/workflows/tsi-provider.yml'
   pull_request:
     paths:
       - 'scripts/tsi-withdrawal.mjs'
