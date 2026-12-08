@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { openStore, decodeKey, RequestError } from "./store.mjs";
 import { workspaceApi } from "./api.mjs";
+import { liveAccessFile, parseAccess } from "./access.mjs";
+import { createServiceHealth } from "./service-health.mjs";
 
 const defaultMaxRecordBytes = 1_000_000;
-const roles = new Set(["reader","editor","custodian","reviewer"]);
 const base = new URL("./",import.meta.url);
 const assessmentAssets = new Map([
   ["/assessment/", [new URL("assessment.html", base), "text/html; charset=utf-8"]],
@@ -20,18 +21,14 @@ export function configFromFile(path) {
   const absolute = resolve(path), dir = dirname(absolute);
   const c = JSON.parse(readFileSync(absolute, "utf8"));
   const file = name => readFileSync(resolve(dir,c[name]));
-  const principals = new Map();
-  for (const p of c.principals ?? []) {
-    const fp = String(p.fingerprint).replaceAll(":","").toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(fp) || principals.has(fp) || !roles.has(p.role) ||
-        ![p.actor,p.tenant].every(v => typeof v === "string" && v.trim())) throw Error("Invalid certificate mapping.");
-    principals.set(fp,{fingerprint:fp,actor:p.actor,tenant:p.tenant,role:p.role});
-  }
-  if (!principals.size) throw Error("Configure at least one certificate mapping.");
+  if (c.accessFile && c.principals !== undefined) throw Error("Choose accessFile or inline principals.");
+  const access = c.accessFile ? liveAccessFile(resolve(dir,c.accessFile)) : null;
+  const principals = access ? access() : parseAccess(c,true);
+  if (!access && !principals.size) throw Error("Configure at least one certificate mapping.");
   const maxRecordBytes = c.maxRecordBytes ?? defaultMaxRecordBytes;
   if (!Number.isSafeInteger(maxRecordBytes) || maxRecordBytes < 1) throw Error("Configure a positive maxRecordBytes.");
   return { maxRecordBytes, cert:file("tlsCert"),key:file("tlsKey"),ca:file("clientCA"),storageKey:decodeKey(file("storageKey").toString()),
-    database:resolve(dir,c.database),principals,retentionDays:c.retentionDays,host:c.host ?? "127.0.0.1",port:c.port ?? 8443 };
+    database:resolve(dir,c.database),principals,access,retentionDays:c.retentionDays,host:c.host ?? "127.0.0.1",port:c.port ?? 8443 };
 }
 
 const send = (res,status,data) => { res.writeHead(status,{"Content-Type":"application/json"}); res.end(JSON.stringify(data)); };
@@ -39,6 +36,7 @@ const send = (res,status,data) => { res.writeHead(status,{"Content-Type":"applic
 export function sharedServer(c, validators) {
   const store = openStore(c.database,c.storageKey,c.retentionDays);
   const handleApi = workspaceApi(store, validators, c.maxRecordBytes);
+  const health = createServiceHealth();
   const shell = readFileSync(new URL("index.html",base)), script = readFileSync(new URL("client.js",base));
   const server = https.createServer({cert:c.cert,key:c.key,ca:c.ca,requestCert:true,rejectUnauthorized:true,minVersion:"TLSv1.3"}, async (req,res) => {
     res.setHeader("Cache-Control","no-store");
@@ -47,8 +45,11 @@ export function sharedServer(c, validators) {
     res.setHeader("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     try {
       const cert = req.socket.getPeerCertificate(), fp = cert.raw ? createHash("sha256").update(cert.raw).digest("hex") : "";
-      const principal = c.principals.get(fp);
+      const resolvePrincipal = () => (c.access ? c.access() : c.principals).get(fp);
+      const principal = resolvePrincipal();
       if (!req.socket.authorized || !principal) throw new RequestError(403,"Certificate unavailable to this service.");
+      if (health.handle(req,res,principal,() => store.recordsPage(principal.tenant,{after:"",limit:1}))) return;
+      health.observe(req,res);
       const path = req.url, method = req.method;
       if (method === "GET" && path === "/assessment") { res.writeHead(302, { Location: "/assessment/" }); res.end(); return; }
       if (method === "GET" && assessmentAssets.has(path)) {
@@ -61,7 +62,7 @@ export function sharedServer(c, validators) {
         res.end(path === "/" ? shell : script); return;
       }
       const started = performance.now();
-      const result = await handleApi(req, principal);
+      const result = await handleApi(req, principal, resolvePrincipal);
       res.setHeader("Server-Timing", "app;dur=" + (performance.now() - started).toFixed(1));
       send(res, 200, result);
     } catch(error) {

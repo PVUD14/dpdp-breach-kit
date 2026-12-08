@@ -1,0 +1,13 @@
+[Unit]
+Description=Create and restore-check an encrypted DPDP archive
+
+[Service]
+Type=oneshot
+User=dpdp
+Group=dpdp
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/dpdp
+ExecStart=/usr/bin/node --experimental-sqlite /opt/dpdp/release.mjs backup /opt/dpdp /etc/dpdp/backup.json

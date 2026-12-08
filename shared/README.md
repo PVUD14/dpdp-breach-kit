@@ -6,6 +6,8 @@ For company assessments, **Open company readiness workspace** launches `/assessm
 
 ## Configure and run
 
+For live onboarding, offboarding and record/department access, use the [staff access policy](ACCESS.md).
+
 Use Node 22.13 or later, npm, a dedicated service account, and a filesystem that supports SQLite locking and hard links. Install and build the normal repository with `npm ci` and `npm run build`. Keep the database, certificates, keys and configuration outside any web-served directory. Restrict filesystem permissions to the service account. Initialise the parent data directory before starting.
 
 The operator supplies a server certificate/key, a trusted client CA, and a unique client certificate for each person. Generate the storage key and a separate backup key with two independent runs of `openssl rand -hex 32`, saving each output to a protected key file. Obtain each client fingerprint with `openssl x509 -in client.pem -noout -fingerprint -sha256`. Manage key recovery, client certificate issuance, renewal and revocation within your organisation. Back up keys separately from data archives.

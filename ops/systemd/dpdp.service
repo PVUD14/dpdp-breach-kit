@@ -1,0 +1,19 @@
+[Unit]
+Description=Private DPDP shared workspace
+After=network.target
+
+[Service]
+User=dpdp
+Group=dpdp
+StateDirectory=dpdp
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node --experimental-sqlite /opt/dpdp/release.mjs serve /opt/dpdp /etc/dpdp/config.json
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

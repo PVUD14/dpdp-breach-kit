@@ -46,6 +46,10 @@ export function openStore(path, key, retentionDays) {
   const byId = db.prepare("SELECT * FROM records WHERE tenant=? AND id=?");
   const one = (tenant,id) => byId.get(tenant,id);
   const recordWindow = db.prepare("SELECT id,revision,expires,held FROM records WHERE tenant=? AND id>? ORDER BY id LIMIT ?");
+  const scopedRecords = db.prepare("SELECT id,revision,expires,held FROM records WHERE tenant=? AND id>? AND id IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT ?");
+  function visibleRecords(tenant,after,limit,recordIds) {
+    return recordIds ? scopedRecords.all(tenant,after,JSON.stringify([...recordIds]),limit) : recordWindow.all(tenant,after,limit);
+  }
   const eventWindow = db.prepare("SELECT seq,prior,content FROM events WHERE tenant=? AND seq>? ORDER BY seq LIMIT ?");
   const previousEvent = db.prepare("SELECT content FROM events WHERE tenant=? AND seq=?");
   const retiredKey = createHmac("sha256", key).update("dpdp-retired-records-v1").digest();
@@ -69,8 +73,30 @@ export function openStore(path, key, retentionDays) {
       return {seq,...data};
     });
   }
-  function history(tenant) {
-    return verifyEvents(tenant, db.prepare("SELECT seq,prior,content FROM events WHERE tenant=? ORDER BY seq").all(tenant));
+  function history(tenant, recordIds) {
+    const events = verifyEvents(tenant, db.prepare("SELECT seq,prior,content FROM events WHERE tenant=? ORDER BY seq").all(tenant));
+    return recordIds ? events.filter(event => recordIds.has(event.id)) : events;
+  }
+  function historyPage(tenant, {after,limit}, recordIds) {
+    if (recordIds?.size === 0) return {events:[],nextCursor:null};
+    const events = [];
+    const previous = after && previousEvent.get(tenant,after);
+    let seq = after, prior = previous ? digest(previous.content) : "";
+    const batch = recordIds ? 100 : limit + 1;
+    while (events.length <= limit) {
+      const rows = eventWindow.all(tenant,seq,batch);
+      if (!rows.length) break;
+      if (after && !previous) throw Error("Stored event chain failed verification.");
+      for (const event of verifyEvents(tenant,rows,seq,prior)) {
+        if (!recordIds || recordIds.has(event.id)) events.push(event);
+        if (events.length > limit) break;
+      }
+      seq = rows.at(-1).seq;
+      prior = digest(rows.at(-1).content);
+      if (rows.length < batch) break;
+    }
+    const {rows,nextCursor} = page(events,limit,"seq");
+    return {events:rows,nextCursor};
   }
   function verify() {
     // Rebuild from the authenticated ledger on startup, including databases from earlier releases.
@@ -96,18 +122,12 @@ export function openStore(path, key, retentionDays) {
   try { transaction(verify); } catch (error) { db.close(); throw error; }
   return {
     close: () => db.close(),
-    list: tenant => db.prepare("SELECT id,revision,expires,held FROM records WHERE tenant=? ORDER BY id").all(tenant).map(info),
-    recordsPage(tenant, {after, limit}) {
-      const {rows, nextCursor} = page(recordWindow.all(tenant,after,limit + 1), limit, "id");
+    list: (tenant,recordIds) => visibleRecords(tenant,"",-1,recordIds).map(info),
+    recordsPage(tenant, {after, limit}, recordIds) {
+      const {rows, nextCursor} = page(visibleRecords(tenant,after,limit + 1,recordIds), limit, "id");
       return { records:rows.map(info), nextCursor };
     },
-    historyPage(tenant, {after, limit}) {
-      const {rows, nextCursor} = page(eventWindow.all(tenant,after,limit + 1), limit, "seq");
-      if (!rows.length) return { events:[], nextCursor };
-      const previous = after && previousEvent.get(tenant,after);
-      if (after && !previous) throw Error("Stored event chain failed verification.");
-      return { events:verifyEvents(tenant,rows,after,previous ? digest(previous.content) : ""), nextCursor };
-    },
+    historyPage,
     read(tenant,id) {
       const row = one(tenant,id);
       if (!row) throw new RequestError(404,"Record unavailable.");

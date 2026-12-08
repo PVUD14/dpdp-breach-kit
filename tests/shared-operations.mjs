@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID, createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile, readFile, readdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, readdir, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -160,13 +160,13 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
   let live = true;
   t.after(async () => { if (live) await new Promise(r => server.close(r)); });
   const port = server.address().port, ca = await readFile(join(dir,"ca.pem"));
-  async function send(id,method,path,body,revision,extra={},requestPort=port) {
+  async function send(id,method,path,body,revision,extra={},requestPort=port,agent=false) {
     const auth = id ? {cert:await readFile(join(dir,id+".pem")),key:await readFile(join(dir,id+".key"))} : {};
     return new Promise((accept,reject) => {
-      const req = https.request({host:"127.0.0.1",port:requestPort,method,path,...auth,ca,agent:false,
+      const req = https.request({host:"127.0.0.1",port:requestPort,method,path,...auth,ca,agent,
         headers:{"X-Workspace-Client":"1","Content-Type":"application/json",...(revision === undefined ? {} : {"If-Match":'"'+revision+'"'}),...extra}},
       res => { const chunks=[]; res.on("data",chunk => chunks.push(chunk)); res.on("end",() => {
-        const text = Buffer.concat(chunks).toString(); accept({status:res.statusCode,headers:res.headers,body:res.headers["content-type"]?.includes("application/json") ? JSON.parse(text):text});
+        const text = Buffer.concat(chunks).toString(); accept({status:res.statusCode,reused:req.reusedSocket,headers:res.headers,body:res.headers["content-type"]?.includes("application/json") ? JSON.parse(text):text});
       }); }); req.on("error",reject); req.end(body === undefined ? undefined : JSON.stringify(body));
     });
   }
@@ -271,6 +271,82 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
     assert.equal((await send("editor", "GET", "/assessment/")).status, 200);
     assert.equal((await send("unknown", "GET", "/assessment/")).status, 403);
     assert.equal((await send("editor", "GET", "/assessment/../../shared/server.mjs")).status, 404);
+  });
+  await t.test("department and case grants restrict every API and revocation applies to active connections", async () => {
+    const hr = randomUUID(), legal = randomUUID(), finance = randomUUID();
+    const accessPath = join(dir,"staff.json");
+    const operator = principals.find(p => p.actor === "editor");
+    const policy = {principals:[{...operator,departments:["HR"],records:[legal]}],
+      departments:[{tenant:"tenant-a",name:"HR",records:[hr]}]};
+    async function publish(value) {
+      await writeFile(accessPath+".new", JSON.stringify(value));
+      await rename(accessPath+".new", accessPath);
+    }
+    await publish(policy);
+    const serviceConfig = JSON.parse(await readFile(configPath,"utf8"));
+    delete serviceConfig.principals;
+    const file = join(dir,"scoped-config.json");
+    await writeFile(file, JSON.stringify({...serviceConfig,accessFile:"staff.json"}));
+    const scoped = sharedServer(configFromFile(file), validators);
+    scoped.listen(0,"127.0.0.1"); await once(scoped,"listening");
+    const scopedPort = scoped.address().port;
+    const agent = new https.Agent({keepAlive:true,maxSockets:1});
+    const call = (method,path,body,revision) => send("editor",method,path,body,revision,{},scopedPort,agent);
+    const url = id => "/api/v1/records/"+id;
+    try {
+      // Interleave events and keep two records from different grants visible.
+      assert.equal((await call("PUT",url(hr),data,0)).status,200);
+      assert.equal((await send("editor","PUT",url(finance),data,0)).status,200);
+      assert.equal((await call("PUT",url(legal),data,0)).status,200);
+      for (const suffix of ["","/assessment-review","/discussion"]) {
+        assert.equal((await call("GET",url(finance)+suffix)).status,404);
+      }
+      for (const suffix of ["","/assessment-review","/discussion","/hold","/release","/retain","/purge"]) {
+        assert.equal((await call(suffix ? "POST":"PUT",url(finance)+suffix,data,1)).status,404);
+      }
+      for (const prefix of ["/api","/api/v1"]) {
+        const listed = await call("GET",prefix+"/records");
+        assert.deepEqual(listed.body.records.map(r=>r.id).sort(),[hr,legal].sort());
+        const events = (await call("GET",prefix+"/history")).body;
+        assert.deepEqual((events.events ?? events).map(e=>e.id),[hr,legal]);
+      }
+      for (const [collection,field] of [["records","records"],["history","events"]]) {
+        const first = (await call("GET","/api/v1/"+collection+"?limit=1")).body;
+        const last = (await call("GET","/api/v1/"+collection+"?limit=1&after="+first.nextCursor)).body;
+        assert.deepEqual([...first[field],...last[field]].map(r=>r.id).sort(),[hr,legal].sort());
+        assert.equal(last.nextCursor,null);
+      }
+      // Revoke after request authentication but before the client finishes its upload.
+      const received = once(scoped,"request");
+      const cert = await readFile(join(dir,"editor.pem")), tlsKey = await readFile(join(dir,"editor.key"));
+      const pending = https.request({host:"127.0.0.1",port:scopedPort,ca,cert,key:tlsKey,agent,method:"PUT",path:url(hr),
+        headers:{"X-Workspace-Client":"1","Content-Type":"application/json","If-Match":'"1"'}});
+      const response = once(pending,"response");
+      pending.write(" "); await received;
+      await publish({principals:[]});
+      pending.end(JSON.stringify(data));
+      const [denied] = await response; denied.resume(); await once(denied,"end");
+      assert.equal(denied.statusCode,403);
+      const revoked = await call("GET","/api/v1/identity");
+      assert.equal(revoked.status,403); assert.equal(revoked.reused,true);
+      assert.equal((await send("editor","GET",url(hr))).body.revision,1);
+      await publish({principals:[operator]});
+      assert.deepEqual((await call("GET","/api/v1/records")).body.records,[]);
+      assert.equal((await call("GET","/ops/metrics")).status,403);
+      await publish({principals:[{...operator,monitoring:true,role:"reader"}]});
+      assert.deepEqual((await call("GET","/ops/ready")).body,{ready:true});
+      const metrics = await call("GET","/ops/metrics");
+      assert.equal(metrics.status,200); assert.ok(Number.isFinite(metrics.body.requests));
+      assert.equal(JSON.stringify(metrics.body).includes(hr),false);
+      await publish({...policy,principals:[{...operator,departments:["absent"]}]});
+      assert.equal((await call("GET",url(hr))).status,503);
+      await publish(policy);
+      assert.equal((await call("GET",url(hr))).status,200);
+      assert.equal((await call("GET","/ops/ready")).status,403);
+    } finally {
+      agent.destroy();
+      await new Promise(resolve => scoped.close(resolve));
+    }
   });
   await new Promise(r => server.close(r)); live = false;
 });

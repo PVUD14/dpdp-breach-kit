@@ -1,6 +1,7 @@
 import { RequestError } from "./store.mjs";
 import { readAssessmentReview, writeAssessmentReview } from "./assessment-review.mjs";
 import { readDiscussion, writeDiscussion } from "./team-discussion.mjs";
+import { requireRecordAccess } from "./access.mjs";
 
 const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const uuidPattern = new RegExp("^" + uuid + "$");
@@ -59,7 +60,7 @@ function validateChange(operation, body, validators) {
 }
 
 export function workspaceApi(store, validators, maxRecordBytes) {
-  return async function handle(req, principal) {
+  return async function handle(req, principal, resolvePrincipal = () => principal) {
     if (req.headers["x-workspace-client"] !== "1" || req.headers["sec-fetch-site"] === "cross-site") {
       throw new RequestError(403, "Open the shared workspace on its own origin.");
     }
@@ -73,13 +74,14 @@ export function workspaceApi(store, validators, maxRecordBytes) {
     if (path === "/identity" && req.method === "GET") return { actor: principal.actor, fingerprint: principal.fingerprint, tenant, role };
     if (collection && req.method === "GET") {
       const options = versioned && pageOptions(query, path);
-      if (path === "/history") return versioned ? store.historyPage(tenant, options) : store.history(tenant);
-      const result = versioned ? store.recordsPage(tenant, options) : { records: store.list(tenant) };
+      if (path === "/history") return versioned ? store.historyPage(tenant, options, principal.recordIds) : store.history(tenant, principal.recordIds);
+      const result = versioned ? store.recordsPage(tenant, options, principal.recordIds) : { records: store.list(tenant, principal.recordIds) };
       return { role, tenant, maxRecordBytes, ...result };
     }
     const match = recordRoute.exec(path);
     if (!match) throw new RequestError(404, "Unknown path.");
     const [, id, operation = "save"] = match;
+    requireRecordAccess(principal, id);
     if (req.method === "GET" && operation === "save") return store.read(tenant, id);
     if (req.method === "GET" && operation === "assessment-review") return readAssessmentReview(store, principal, id, validators);
     if (req.method === "GET" && operation === "discussion") return readDiscussion(store, principal, id);
@@ -89,6 +91,7 @@ export function workspaceApi(store, validators, maxRecordBytes) {
     const revision = /^"(0|[1-9][0-9]*)"$/.exec(req.headers["if-match"] ?? "");
     if (!revision || !Number.isSafeInteger(Number(revision[1]))) throw new RequestError(428, "Supply the revision you reviewed.");
     const body = await readBody(req, maxRecordBytes);
+    if (resolvePrincipal() !== principal) throw new RequestError(403, "Staff access changed. Reload before saving.");
     if (operation === "assessment-review") return writeAssessmentReview(store, principal, id, Number(revision[1]), body, validators);
     if (operation === "discussion") return writeDiscussion(store, principal, id, Number(revision[1]), body, validators);
     validateChange(operation, body, validators);

@@ -1,0 +1,11 @@
+[Unit]
+Description=Probe DPDP readiness and recent latency/error counters
+
+[Service]
+Type=oneshot
+User=dpdp-probe
+Group=dpdp-probe
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ExecStart=/usr/bin/node /opt/dpdp/release.mjs probe /opt/dpdp /etc/dpdp/probe.json

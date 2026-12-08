@@ -6,7 +6,7 @@ A free, open-source guide for people who need a place to start after a possible 
 incident. Answer six plain-language questions, identify what is still unknown, and download
 a summary for your manager or privacy reviewer. No account or paid service is needed.
 
-## Using the version-2 application
+## Using the version-5 preview
 
 Start a fictional incident from the home screen, or select **Open privacy operations** to work with your organisation’s processing inventory. The incident file and privacy workspace have separate backups. Individuals can open a public purpose notice in a fresh workspace to prepare a consent request. Share individual notices and replies through your organisation’s verified channel.
 
@@ -98,7 +98,7 @@ a terminal in a folder where you want to keep the project. The commands do not r
 particular drive or folder name:
 
 ```sh
-git clone --branch version-2 https://github.com/PVUD14/dpdp-breach-kit.git
+git clone --branch version-5 https://github.com/PVUD14/dpdp-breach-kit.git
 cd dpdp-breach-kit
 npm ci
 npm run build      # library into dist/, intake page into dist/app/
@@ -205,6 +205,8 @@ private vulnerability reporting. Everyone who has contributed is listed in
 
 Licensed under the Apache License, Version 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Copyright 2026 PVUDivakar.
+
+For private hosting, access administration, upgrade, monitoring and recovery, see the [version-5 operations guide](ops/README.md) and [case access guide](shared/ACCESS.md).
 
 ## Shared records for teams
 
