@@ -53,7 +53,9 @@ it("rejects unbound records, wording changes, missing live authorization and rev
   expect(calls).toEqual([]);
 });
 it("refuses ambiguous route bindings and insecure remote transport",()=>{
-  for (const change of [{baseUrl:"http://example.invalid"},{baseUrl:"https://user:password@example.invalid"},{targeted:0}]) {
+  const userInfo = new URL("https://example.invalid");
+  userInfo.username = "fixture";
+  for (const change of [{baseUrl:"http://example.invalid"},{baseUrl:userInfo.href},{targeted:0}]) {
     expect(()=>createNoticeProvider({routes:[{...route,...change}]})).toThrow();
   }
   expect(()=>createNoticeProvider({routes:[route,{...route,routeId:"second",group:"Another name"}]})).toThrow("Duplicate");
