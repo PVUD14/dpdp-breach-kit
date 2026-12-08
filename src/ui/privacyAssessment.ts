@@ -1,19 +1,20 @@
 import { action, field, node, selectField, type PrivacyUI } from "./privacyWorkspace";
 import { toIstDate } from "../core/time";
 import { assessmentQuestions, assessmentCatalogVersion } from "../privacy/assessmentCatalog";
-import { scopeInventoryFields, detailedControlFields, evidenceRegister } from "./privacyAssessmentDetail";
-import { inventoryScopeChanged, invalidateAssessmentReviews } from "../privacy/assessmentDetail";
+import { scopeInventoryFields, detailedControlFields, evidenceRegister, selection } from "./privacyAssessmentDetail";
+import { findingEvidenceIssue, inventoryScopeChanged, invalidateAssessmentReviews } from "../privacy/assessmentDetail";
 import { companyView, dashboardView, guidedView, planView, teamView, type ReadinessContext, type ReadinessTab } from "./privacyReadiness";
 import { reconcileTeamReviews } from "../privacy/readiness";
 import { assessmentRecordsView } from "./privacyAssessmentRecords";
+import { workInbox } from "./workInbox";
 import type { AssessmentRecordKind } from "../privacy/assessmentRecords";
 import { answerLabels, assessmentBlockers, assessmentCalendar, assessmentCsv, assessmentReport, assessmentSummary, changeAssessmentProfile,
   effectiveAnswer, effectiveAssessmentAnswer, emptyAnswer, newAssessment, reassess, type AnswerStatus, type AssessmentAnswer,
   type AssessmentFinding, type AssessmentProfile, type AssessmentRun, type ImpactAssessment, type ImpactRisk } from "../privacy/assessment";
 
-type Tab = "scope" | "questions" | "findings" | "dpia" | "report" | "evidence" | "records" | ReadinessTab;
+type Tab = "scope" | "questions" | "findings" | "dpia" | "report" | "evidence" | "records" | "inbox" | ReadinessTab;
 type Download = (filename: string, text: string, mime: string) => void;
-const tabs: [Tab, string][] = [["dashboard", "Readiness dashboard"], ["company", "Company profile"], ["guided", "Guided check"], ["plan", "Improvement plan"], ["team", "Team workspace"], ["scope", "1. Scope"], ["questions", "2. Questionnaire"], ["findings", "3. Findings & actions"],
+const tabs: [Tab, string][] = [["dashboard", "Readiness dashboard"], ["inbox", "Work inbox"], ["company", "Company profile"], ["guided", "Guided check"], ["plan", "Improvement plan"], ["team", "Team workspace"], ["scope", "1. Scope"], ["questions", "2. Questionnaire"], ["findings", "3. Findings & actions"],
   ["dpia", "4. DPIA"], ["report", "5. Report & reviews"], ["evidence", "Evidence register"], ["records", "Readiness records"]];
 const findingLabels = { open: "Open", in_progress: "In progress", ready: "Ready for verification", closed: "Closed — verified" };
 
@@ -128,6 +129,20 @@ export function createAssessmentModule(api: PrivacyUI, download: Download) {
     if (tab === "guided") guidedView(panel, context, selectedQuestion);
     if (tab === "plan") planView(panel, context);
     if (tab === "team") teamView(panel, context, selectedQuestion);
+    if (tab === "inbox") workInbox(panel, context, item => {
+      if (item.recordId && item.recordKind) { selectedRecord = item.recordId; recordKind = item.recordKind; }
+      context.go(item.section, item.question || "scope", item.findingId);
+      if (item.evidenceId) {
+        const entry = host.querySelector<HTMLDetailsElement>("[data-evidence-id=" + CSS.escape(item.evidenceId) + "]");
+        if (entry) { entry.open = true; entry.querySelector("summary")?.focus(); }
+      }
+    }, (question, draft) => {
+      context.go("team", question || "scope");
+      const comment = host.querySelector<HTMLTextAreaElement>("[data-discussion-comment]");
+      if (comment && !comment.matches(":disabled")) {
+        comment.value = draft; comment.dispatchEvent(new Event("input", { bubbles: true })); comment.focus();
+      }
+    });
     if (tab === "scope") scopeView(panel, current, commit);
     if (tab === "questions") questionView(panel, current, host, commit);
     if (tab === "findings") findingsView(panel, current, host, commit);
@@ -246,14 +261,27 @@ export function createAssessmentModule(api: PrivacyUI, download: Download) {
     const dependencies = textInput(form, "Dependency action IDs (one per line)", (f?.dependencies ?? []).join("\n"), "finding-dependencies", true);
     form.append(node("p", "Dependencies must be other actions in this round. Resolve them before closing this action. Suggested target dates are internal planning dates."));
     const evidence = textInput(form, "Closure evidence reference", f?.closureEvidence ?? "", "closure-evidence");
+    const links = node("div"), evidenceItems = run.evidenceItems ?? [];
+    const linkedIds = selection(links, "Evidence register versions for this finding", evidenceItems.map(e => [e.id, `${e.title} · ${e.reference} · ${e.version}`]), f?.evidenceIds ?? [], "finding-evidence");
+    form.append(links);
+    if (f?.status === "closed") {
+      const issue = findingEvidenceIssue(run, f.evidenceIds, f.verifiedOn, today());
+      if (issue) form.append(node("p", issue));
+    }
     const verifiedBy = textInput(form, "Closure verifier role", f?.verifiedBy ?? "", "closure-verifier");
     const verifiedOn = dateInput(form, "Closure verified on", f?.verifiedOn ?? "", "closure-date");
     const invalidate = () => { if (state.value === "closed") { state.value = "ready"; verifiedBy.value = ""; verifiedOn.value = ""; } };
-    for (const control of [title, owner, actionText, evidence, due, severity, question, dependencies]) { control.addEventListener("input", invalidate); control.addEventListener("change", invalidate); }
+    for (const control of [title, owner, actionText, evidence, links, due, severity, question, dependencies]) { control.addEventListener("input", invalidate); control.addEventListener("change", invalidate); }
     submit(form, "Save finding", () => {
+      const evidenceIds = linkedIds();
+      if (state.value === "closed") {
+        const issue = findingEvidenceIssue(run, evidenceIds, verifiedOn.value, today());
+        if (issue) { api.say(issue); return; }
+      }
       const next: AssessmentFinding = { id: f?.id ?? crypto.randomUUID(), questionId: question.value, title: title.value.trim(), severity: severity.value as AssessmentFinding["severity"],
         owner: owner.value.trim(), due: due.value, action: actionText.value.trim(), status: state.value as AssessmentFinding["status"],
         closureEvidence: evidence.value.trim(), verifiedBy: verifiedBy.value.trim(), verifiedOn: verifiedOn.value,
+        ...(evidenceIds.length ? { evidenceIds } : {}),
         ...(f?.origin ? { origin: f.origin } : {}), dependencies: [...new Set(dependencies.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))] };
       selectedFinding = next.id;
       commit({ ...run, findings: [...run.findings.filter(f => f.id !== next.id), next] }, "Finding saved.");

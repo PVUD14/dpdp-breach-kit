@@ -6,6 +6,7 @@ import { newAssessment } from "../src/privacy/assessment";
 import { secureWorkspaceControls } from "../src/ui/secureWorkspace";
 import { toIstDate } from "../src/core/time";
 import { SaveSession } from "./save-session";
+import type { WorkspaceComparison } from "./workspace-merge";
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (id: string) => el<HTMLButtonElement>(id);
@@ -27,12 +28,20 @@ function download(name: string, text: string, mime: string) {
 let identity: Identity | null = null, session: SaveSession | null = null, held = false;
 let draftCheck = () => false, commentDraft = false, commentBusy = false, loading = false, listRequest = 0, loadRequest = 0, epoch = 0;
 let cursor: string | null = null, activeTab: "assessment" | "inventory" = "assessment";
+let comparison: { session: SaveSession; row: Row; review: WorkspaceComparison } | null = null;
+let compareRequest = 0, comparing = false;
 const content = el("shared-content"), selection = el<HTMLSelectElement>("shared-records");
 const editable = () => Boolean(identity && ["editor", "custodian"].includes(identity.role) && session && !held && !session.conflict && !loading && !commentBusy);
 const hasDraft = () => draftCheck() || commentDraft;
 function status() {
-  el("shared-save-status").textContent = !session ? "Open or create a company workspace." : session.conflict ? "Saving stopped: another team member changed the workspace. Download your draft, reload and reconcile your changes." :
+  el("shared-save-status").textContent = !session ? "Open or create a company workspace." : session.conflict ? "Saving stopped. Compare your draft with the saved revision or download it before reloading." :
     session.error ? "Not saved: " + session.error : session.busy || session.dirty ? "Saving completed forms…" : `Saved to company workspace · ${session.id} · revision ${session.revision}${held ? " · on hold" : ""}`;
+  el("shared-conflict").hidden = !session?.conflict;
+  if (!session?.conflict) {
+    comparison = null; el("comparison-summary").textContent = ""; el("comparison-entries").replaceChildren();
+  }
+  button("shared-compare").disabled = !session?.conflict || comparing || loading || commentBusy || Boolean(session.busy);
+  button("shared-merge").disabled = !comparison?.review.merged || comparison.session !== session || comparing || held || loading || commentBusy;
   button("shared-retry").disabled = !session?.dirty || Boolean(session?.busy || session?.conflict || commentBusy);
   button("shared-reload").disabled = !session || loading || Boolean(session.busy) || commentBusy;
   button("shared-export").disabled = !session;
@@ -97,6 +106,47 @@ function on(id: string, handler: () => void | Promise<void>) { button(id).addEve
 on("shared-refresh", () => list()); on("shared-next", () => list(cursor)); on("shared-open", () => open(selection.value));
 on("shared-reload", () => session ? open(session.id) : undefined);
 on("shared-retry", async () => { await session?.flush(); status(); });
+on("shared-compare", async () => {
+  const current = session;
+  if (!current?.conflict || current.busy || loading || commentBusy) return;
+  const request = ++compareRequest;
+  comparison = null; comparing = true;
+  el("comparison-summary").textContent = "Loading saved revision…"; el("comparison-entries").replaceChildren(); status();
+  try {
+    const row = await api<Row>("records/" + current.id);
+    if (request !== compareRequest || current !== session || !current.conflict) return;
+    if (row.id !== current.id || !Number.isSafeInteger(row.revision) || row.revision < current.revision || validatePrivacyWorkspace(row.data)) throw Error("The saved workspace could not be compared.");
+    held = row.held;
+    const review = current.compare(row.data);
+    comparison = { session: current, row, review };
+    const manual = review.reason || (held ? "The saved workspace is on hold." : "");
+    el("comparison-summary").textContent = manual
+      ? `Revision ${row.revision}. ${manual} Keep your local draft for manual reconciliation.`
+      : `Revision ${row.revision}. Review the changes below. Save combined changes to apply this comparison.`;
+    for (const entry of review.changes) {
+      const detail = node("details");
+      const who = {local: "local change", saved: "saved change", both: "same change", conflict: "overlap"}[entry.side];
+      detail.append(node("summary", entry.label + " · " + who));
+      detail.addEventListener("toggle", () => {
+        if (!detail.open || detail.childElementCount > 1) return;
+        for (const [label,value] of [["Your draft",entry.local],["Saved revision",entry.saved]] as const) {
+          detail.append(node("h3",label),node("pre",value === undefined ? "Entry absent" : JSON.stringify(value,null,2)));
+        }
+      });
+      el("comparison-entries").append(detail);
+    }
+  } catch (error) {
+    if (request === compareRequest && current === session) el("comparison-summary").textContent = error instanceof Error ? error.message : "Comparison failed.";
+  } finally { if (request === compareRequest) { comparing = false; status(); } }
+});
+on("shared-merge", async () => {
+  const reviewed = comparison;
+  if (!reviewed?.review.merged || reviewed.session !== session || !identity || !["editor","custodian"].includes(identity.role) || held || comparing || loading || commentBusy) return;
+  if (hasDraft()) { say("Keep a copy of unfinished form or discussion text before resolving the conflict."); return; }
+  reviewed.session.acceptComparison(reviewed.row.data,reviewed.row.revision);
+  epoch++; render(); await reviewed.session.flush();
+  if (session === reviewed.session && !session.error) say("Combined changes are saved.");
+});
 on("shared-export", () => {
   if (!session) return;
   if (hasDraft()) { say("Save form edits before downloading the current workspace."); return; }
@@ -132,6 +182,7 @@ async function discussion(host: HTMLElement, assessmentId: string, questionId: s
   const current = session; if (!current) return;
   host.append(node("h4", "Authenticated team discussion"), node("p", "Comments are recorded with your certificate identity in the encrypted audit history. They remain separate from editable workspace notes."));
   const listHost = node("div"), form = node("form"), text = field(form, "Comment for your team", true); text.maxLength = 2000;
+  text.dataset["discussionComment"] = "true";
   const post = action("Post authenticated comment", () => { void postComment(); });
   post.disabled = !identity || identity.role === "reader" || held || current.conflict;
   form.addEventListener("submit", e => e.preventDefault()); text.addEventListener("input", () => { commentDraft = Boolean(text.value.trim()); }); form.append(post); host.append(form, listHost);

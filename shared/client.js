@@ -128,10 +128,14 @@ async function showHistory(cursor = null) {
 }
 on("audit",showHistory);
 on("more-history",async () => { if (historyCursor) await showHistory(historyCursor); });
+function selectedReviewAllowed() {
+  const selected = reviewCheckout?.assessments.find(a => a.id === el("review-assessment").value);
+  return Boolean(selected && (selected.canReview ?? reviewCheckout.canReview));
+}
 function showReview() {
   const selected = reviewCheckout?.assessments.find(a => a.id === el("review-assessment").value);
-  el("review-content").textContent = selected ? JSON.stringify({ blockers: selected.blockers, assessment: selected.run }, null, 2) : "No assessment rounds in this record.";
-  el("review-actions").disabled = !selected || !reviewCheckout.canReview;
+  el("review-content").textContent = selected ? JSON.stringify({ scopeVersion:selected.scopeVersion, scopeHash:selected.scopeHash, scopedRevision:selected.scopedRevision, independent:selected.independent, blockers:selected.blockers, assessment:selected.run }, null, 2) : "No assessment rounds in this record.";
+  el("review-actions").disabled = !selectedReviewAllowed();
   el("review-note").value = "";
 }
 el("review-assessment").addEventListener("change", showReview);
@@ -142,14 +146,14 @@ on("load-review", async () => {
   if (request !== reviewRequest || el("records").value !== id) return;
   reviewCheckout = data;
   el("review-identity").textContent = data.identity.actor + " · " + data.identity.role + " · certificate " + data.identity.fingerprint + " · revision " + data.revision +
-    (data.held ? " · on hold" : data.independent ? "" : " · reviewer must differ from the last uploader");
+    (data.held ? " · on hold" : data.independent ? "" : " · reviewer must differ from the last person who changed the reviewed scope");
   el("review-assessment").replaceChildren(...data.assessments.map(a => new Option(a.title, a.id)));
   el("review-receipts").textContent = data.receipts.length ? JSON.stringify(data.receipts, null, 2) : "No authenticated review decisions recorded.";
   el("export-reviews").disabled = false; showReview();
 });
 on("submit-review", async () => {
   const data = reviewCheckout, assessmentId = el("review-assessment").value;
-  if (!data || data.id !== el("records").value || !data.canReview || !assessmentId) throw Error("Load the assessment with an independent reviewer identity first.");
+  if (!data || data.id !== el("records").value || !selectedReviewAllowed() || !assessmentId) throw Error("Load the assessment with an independent reviewer identity first.");
   const note = el("review-note").value.trim(); if (!note) throw Error("Enter the review conclusion.");
   const request = reviewRequest;
   el("review-actions").disabled = true;
@@ -159,7 +163,7 @@ on("submit-review", async () => {
     if (request !== reviewRequest) return;
     resetCheckout(); await refresh();
     say("Authenticated review recorded at revision " + result.revision + ". Load assessment again to view its receipt.");
-  } finally { if (request === reviewRequest) el("review-actions").disabled = !reviewCheckout?.canReview; }
+  } finally { if (request === reviewRequest) el("review-actions").disabled = !selectedReviewAllowed(); }
 });
 on("export-reviews", () => {
   if (!reviewCheckout) throw Error("Load an assessment first.");

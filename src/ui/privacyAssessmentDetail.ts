@@ -1,6 +1,6 @@
 import { field, node, selectField } from "./privacyWorkspace";
 import { controlsForQuestion } from "../privacy/assessmentCatalog";
-import { detailedAnswerIssues, inventoryScopeChanged, invalidateAssessmentReviews, type EvidenceItem, type InventoryScope } from "../privacy/assessmentDetail";
+import { approvedVersionUrl, detailedAnswerIssues, inventoryScopeChanged, invalidateAssessmentReviews, type EvidenceItem, type InventoryScope } from "../privacy/assessmentDetail";
 import type { AssessmentAnswer, AssessmentRun } from "../privacy/assessment";
 import type { ProcessingPurpose } from "../privacy/model";
 import { isCurrentCatalogue } from "../privacy/assessmentRecords";
@@ -16,7 +16,7 @@ const date = (host: HTMLElement, label: string, value: string, id: string) => {
 const choose = (host: HTMLElement, label: string, options: [string,string][], value: string, id: string) => {
   const el = selectField(host, label, options); el.value = value; el.id = "assessment-" + id; return el;
 };
-function selection(host: HTMLElement, legend: string, options: [string,string][], selected: string[], id: string) {
+export function selection(host: HTMLElement, legend: string, options: [string,string][], selected: string[], id: string) {
   const box = node("fieldset"); box.className = "assessment-selection"; box.append(node("legend", legend));
   const fields = options.map(([value, label], i) => {
     const wrap = node("label"), check = node("input"); check.type = "checkbox"; check.value = value; check.checked = selected.includes(value); check.id = "assessment-" + id + "-" + i;
@@ -74,10 +74,27 @@ export function detailedControlFields(form: HTMLElement, run: AssessmentRun, ans
 }
 export function evidenceRegister(host: HTMLElement, run: AssessmentRun, today: string, commit: (run: AssessmentRun, message: string) => boolean, say: (message: string) => void) {
   host.append(node("h3", "Versioned evidence register"), node("p", "Add references to evidence held in your approved repository. Each new version retains the earlier record. Selecting a local file computes a SHA-256 fingerprint; its contents are not added to the workspace."));
+  const repositories = run.evidenceRepositories ?? [];
+  const approvals = node("details");
+  approvals.append(node("summary", "Approved evidence repositories"), node("p", "Record the repository path approved by your organisation. Include the tenant or project path when a host serves several organisations."));
+  for (const repo of repositories) approvals.append(node("p", `${repo.baseUrl} · approved by ${repo.approvedBy} on ${repo.approvedOn}`));
+  const approval = node("form");
+  const base = input(approval, "Approved HTTPS repository base ending in /", "", "repository-base");
+  const approver = input(approval, "Repository approval role", "", "repository-approver");
+  const approvalDate = date(approval, "Repository approval date", today, "repository-date"); approvalDate.max = today;
+  base.required = approver.required = approvalDate.required = true;
+  const add = node("button", "Record repository approval"); add.type = "submit"; approval.append(add);
+  approval.addEventListener("submit", event => {
+    event.preventDefault();
+    const repo = { baseUrl: base.value.trim(), approvedBy: approver.value.trim(), approvedOn: approvalDate.value };
+    commit({ ...run, evidenceRepositories: [...repositories, repo] }, "Repository approval recorded.");
+  });
+  approvals.append(approval); host.append(approvals);
   const form = node("form");
   const previous = choose(form, "Supersedes evidence version", [["", "New evidence reference"], ...(run.evidenceItems ?? []).filter(e => !(run.evidenceItems ?? []).some(n => n.supersedes === e.id)).map((e): [string,string] => [e.id, e.title + " / " + e.version])], "", "evidence-supersedes");
   const title = input(form, "Evidence title", "", "register-title"), reference = input(form, "Repository / document reference", "", "register-reference");
   const version = input(form, "Version identifier", "", "register-version"), owner = input(form, "Evidence owner", "", "register-owner");
+  const permalink = input(form, "Optional HTTPS permalink to this exact version", "", "register-permalink");
   const recorded = date(form, "Evidence version date", today, "register-date"), due = date(form, "Review this evidence by", "", "register-due");
   const hash = input(form, "SHA-256 fingerprint (optional)", "", "register-hash"); hash.readOnly = true;
   const file = input(form, "Optional file to fingerprint (maximum 25 MB)", "", "register-file") as HTMLInputElement; file.type = "file";
@@ -105,12 +122,21 @@ export function evidenceRegister(host: HTMLElement, run: AssessmentRun, today: s
     e.preventDefault();
     if (hashing || file.files?.length && !hash.value) { say("Wait for a valid fingerprint or clear the file selection before saving."); return; }
     const evidence: EvidenceItem = { id: crypto.randomUUID(), title: title.value.trim(), reference: reference.value.trim(), version: version.value.trim(), owner: owner.value.trim(),
-      recordedOn: recorded.value, reviewDue: due.value, sha256: hash.value, supersedes: previous.value };
+      recordedOn: recorded.value, reviewDue: due.value, sha256: hash.value, supersedes: previous.value,
+      ...(permalink.value.trim() ? { repositoryUrl: permalink.value.trim() } : {}) };
     const next = { ...run, evidenceItems: [...(run.evidenceItems ?? []), evidence] };
     commit(evidence.supersedes ? invalidateAssessmentReviews(next) : next, "Evidence version saved. Link it to the relevant control tests.");
   });
   host.append(form);
   for (const e of run.evidenceItems ?? []) {
-    const entry = node("details"); entry.append(node("summary", e.title + " · " + e.version + ((run.evidenceItems ?? []).some(n => n.supersedes === e.id) ? " · superseded" : "")), node("pre", JSON.stringify(e, null, 2))); host.append(entry);
+    const entry = node("details"); entry.append(node("summary", e.title + " · " + e.version + ((run.evidenceItems ?? []).some(n => n.supersedes === e.id) ? " · superseded" : "")), node("pre", JSON.stringify(e, null, 2)));
+    entry.dataset["evidenceId"] = e.id;
+    if (e.repositoryUrl && approvedVersionUrl(e.repositoryUrl, repositories)) {
+      const link = node("a", `Open ${e.title} · ${e.version} at ${new URL(e.repositoryUrl).hostname}`);
+      link.href = e.repositoryUrl; link.target = "_blank"; link.rel = "noopener noreferrer"; entry.append(link);
+    }
+    const findings = run.findings.filter(f => f.evidenceIds?.includes(e.id));
+    if (findings.length) entry.append(node("p", "Linked findings · " + findings.map(f => f.title).join(", ")));
+    host.append(entry);
   }
 }

@@ -1,6 +1,9 @@
 import type { PrivacyWorkspace } from "../src/privacy/model";
 
+import { compareWorkspaces } from "./workspace-merge";
+
 export class SaveSession {
+  private baseline: PrivacyWorkspace;
   data: PrivacyWorkspace;
   revision: number;
   private version = 0;
@@ -11,7 +14,7 @@ export class SaveSession {
   active = true;
   constructor(readonly id: string, revision: number, data: PrivacyWorkspace,
     private readonly save: (id: string, revision: number, data: PrivacyWorkspace) => Promise<{ revision: number }>,
-    private readonly changed: () => void) { this.data = data; this.revision = revision; }
+    private readonly changed: () => void) { this.data = data; this.baseline = structuredClone(data); this.revision = revision; }
   get dirty() { return this.version !== this.saved; }
   get busy() { return this.running !== null; }
   update(data: PrivacyWorkspace) {
@@ -28,7 +31,7 @@ export class SaveSession {
         try {
           const result = await this.save(this.id, this.revision, snapshot);
           if (!this.active) return;
-          this.revision = result.revision; this.saved = version; this.changed();
+          this.baseline = snapshot; this.revision = result.revision; this.saved = version; this.changed();
         } catch (error) {
           if (!this.active) return;
           this.conflict = Boolean(error && typeof error === "object" && "status" in error && error.status === 409);
@@ -40,6 +43,20 @@ export class SaveSession {
     // Defer the worker so synchronous failures cannot run before running is assigned.
     this.running = Promise.resolve().then(work); this.changed();
     try { await this.running; } finally { this.running = null; this.changed(); }
+  }
+  compare(latest: PrivacyWorkspace) {
+    if (!this.active || !this.conflict || this.busy) throw Error("Open a conflicted workspace first.");
+    return compareWorkspaces(this.baseline,this.data,latest);
+  }
+  acceptComparison(latest: PrivacyWorkspace, revision: number) {
+    if (!Number.isSafeInteger(revision) || revision < this.revision) throw Error("Reload the latest saved revision.");
+    const comparison = this.compare(latest);
+    if (!comparison.merged) throw Error(comparison.reason);
+    this.baseline = structuredClone(latest);
+    this.data = comparison.merged; this.revision = revision;
+    this.conflict = false; this.error = ""; this.version++;
+    if (JSON.stringify(this.data) === JSON.stringify(latest)) this.saved = this.version;
+    this.changed();
   }
   retire() { this.active = false; }
 }

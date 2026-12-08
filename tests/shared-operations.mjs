@@ -242,13 +242,15 @@ test("mTLS roles, tenant isolation, revision races, holds, encryption and disast
     assert.equal((await send("reviewer", "POST", review, approval, 1)).status, 200);
     const receipt = (await send("reader", "GET", review)).body.receipts[0];
     assert.equal(receipt.actor, "reviewer"); assert.equal(receipt.current, true); assert.equal(receipt.contentHash, initial.contentHash);
+    assert.equal(receipt.scopeVersion,1); assert.match(receipt.scopeHash,/^[a-f0-9]{64}$/); assert.equal(receipt.scopedRevision,1);
     assert.equal(receipt.fingerprint, [...config.principals.values()].find(p => p.actor === "reviewer").fingerprint);
     assert.ok(Number.isFinite(Date.parse(receipt.at))); assert.equal(receipt.reviewedRevision, 1);
-    // Even an identical re-upload requires a fresh review; uploaded bytes cannot carry trusted approvals.
+    // The encrypted audit event carries the decision across an identical re-upload.
     assert.equal((await send("editor", "PUT", endpoint, workspace, 2)).status, 200);
-    assert.equal((await send("reader", "GET", review)).body.receipts[0].current, false);
+    assert.equal((await send("reader", "GET", review)).body.receipts[0].current, true);
     workspace.assessments[0].answers[0].status = "gap";
     assert.equal((await send("editor", "PUT", endpoint, workspace, 3)).status, 200);
+    assert.equal((await send("reader", "GET", review)).body.receipts[0].current, false);
     assert.equal((await send("reviewer", "POST", review, approval, 4)).status, 422);
     assert.equal((await send("reviewer", "POST", review, { ...approval, decision: "changes_requested" }, 4)).status, 200);
     assert.equal((await send("custodian", "POST", endpoint + "/hold", { evidence: "Review hold" }, 5)).status, 200);

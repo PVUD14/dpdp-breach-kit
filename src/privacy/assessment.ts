@@ -1,8 +1,8 @@
 import { isText, objectWithKeys } from "./model";
 import { validReviewDate } from "./obligations";
 import { assessmentCatalogVersion, assessmentQuestions } from "./assessmentCatalog";
-import { detailedAnswerIssues, detailedAssessment, inventoryScopeChanged, invalidateAssessmentReviews, validateAssessmentDetail,
-  type ControlResult, type EvidenceItem, type InventoryScope, type PurposeExclusion } from "./assessmentDetail";
+import { detailedAnswerIssues, detailedAssessment, findingEvidenceIssue, inventoryScopeChanged, invalidateAssessmentReviews, validateAssessmentDetail,
+  type ControlResult, type EvidenceItem, type EvidenceRepository, type InventoryScope, type PurposeExclusion } from "./assessmentDetail";
 import type { ProcessingPurpose, PrivacyWorkspace } from "./model";
 import { readinessReport, validateReadinessFields, type CompanyProfile, type AssessmentTeam } from "./readiness";
 import { isCurrentCatalogue, validateAssessmentRecords, recordDefinitions, retentionCalculation, sdfCycle, type AssessmentRecord } from "./assessmentRecords";
@@ -30,7 +30,7 @@ export interface AssessmentFinding {
   id: string; questionId: string; title: string; severity: "low" | "medium" | "high" | "critical";
   owner: string; due: string; status: "open" | "in_progress" | "ready" | "closed";
   action: string; closureEvidence: string; verifiedBy: string; verifiedOn: string;
-  origin?: "suggested"; dependencies?: string[];
+  origin?: "suggested"; dependencies?: string[]; evidenceIds?: string[];
 }
 export interface ImpactRisk {
   id: string; description: string; impact: number; likelihood: number; mitigation: string;
@@ -46,7 +46,7 @@ export interface AssessmentRun {
   id: string; title: string; catalogVersion: string; previousId: string;
   profile: AssessmentProfile; answers: AssessmentAnswer[]; findings: AssessmentFinding[]; dpia: ImpactAssessment;
   signoff: { reviewer: string; date: string; note: string } | null;
-  evidenceItems?: EvidenceItem[]; inventoryScope?: InventoryScope;
+  evidenceItems?: EvidenceItem[]; evidenceRepositories?: EvidenceRepository[]; inventoryScope?: InventoryScope;
   company?: CompanyProfile; team?: AssessmentTeam;
   records?: AssessmentRecord[];
 }
@@ -101,6 +101,10 @@ export function assessmentBlockers(run: AssessmentRun, today: string, inventory?
   if (inventory && inventoryScopeChanged(run, inventory)) issues.push("Processing inventory changed. Refresh the assessment scope and review affected controls.");
   if (s.unassessed || s.gaps || s.pending) issues.push("Resolve every unanswered question, gap and outstanding evidence review.");
   if (s.openFindings.length) issues.push("Verify and close the assessment findings.");
+  for (const f of run.findings.filter(f => f.status === "closed")) {
+    const issue = findingEvidenceIssue(run, f.evidenceIds, f.verifiedOn, today);
+    if (issue) issues.push(f.title + " — " + issue);
+  }
   if ((run.company || isCurrentCatalogue(run)) && !run.inventoryScope?.purposes.length && run.profile.role !== "outside_scope") issues.push("Complete and capture the company's processing inventory.");
   if (run.team?.assignments.some(a => a.status !== "accepted" || a.reviewedOn > today)) issues.push("Complete the assigned departmental reviews.");
   if (d.applicability === "undetermined" || d.decision !== "approved" || !d.reviewDue || d.reviewDue <= today) issues.push("Complete the DPIA applicability review and approval.");
@@ -142,7 +146,7 @@ export function validateAssessments(raw: unknown): string | null {
   if (!Array.isArray(raw) || raw.length > 30) return "Keep at most 30 assessment rounds in one workspace.";
   const ids = new Set<string>();
   for (const value of raw) {
-    if (!objectWithKeys(value, ["id", "title", "catalogVersion", "previousId", "profile", "answers", "findings", "dpia", "signoff", "evidenceItems", "inventoryScope", "company", "team", "records"]) ||
+    if (!objectWithKeys(value, ["id", "title", "catalogVersion", "previousId", "profile", "answers", "findings", "dpia", "signoff", "evidenceItems", "evidenceRepositories", "inventoryScope", "company", "team", "records"]) ||
       !idValid(value["id"]) || ids.has(value["id"]) || !textFields(value, ["title", "catalogVersion"], true) ||
       typeof value["previousId"] !== "string" || (value["previousId"] !== "" && !ids.has(value["previousId"]))) return "Check assessment IDs, titles and previous-round references.";
     ids.add(value["id"]);
@@ -171,13 +175,14 @@ export function validateAssessments(raw: unknown): string | null {
     if (!Array.isArray(value["findings"]) || value["findings"].length > 200) return "Keep at most 200 findings per assessment.";
     const findings = new Set<string>();
     for (const f of value["findings"]) {
-      if (!objectWithKeys(f, ["id", "questionId", "title", "severity", "owner", "due", "status", "action", "closureEvidence", "verifiedBy", "verifiedOn", "origin", "dependencies"]) ||
+      if (!objectWithKeys(f, ["id", "questionId", "title", "severity", "owner", "due", "status", "action", "closureEvidence", "verifiedBy", "verifiedOn", "origin", "dependencies", "evidenceIds"]) ||
         !idValid(f["id"]) || findings.has(f["id"]) || (f["questionId"] !== "" && !questionIds.has(String(f["questionId"]))) ||
         !textFields(f, ["title", "owner", "action"], true) || !textFields(f, ["questionId", "closureEvidence", "verifiedBy"]) ||
         !enumValue(f["severity"], ["low", "medium", "high", "critical"]) || !enumValue(f["status"], ["open", "in_progress", "ready", "closed"]) ||
         !validReviewDate(f["due"]) || !dateOrEmpty(f["verifiedOn"])) return "Each finding needs valid scope, severity, owner, corrective action and due date.";
       findings.add(f["id"]);
-      if (f["status"] === "closed" && (!textFields(f, ["closureEvidence", "verifiedBy"], true) || !validReviewDate(f["verifiedOn"]) ||
+      const hasClosureEvidence = isText(f["closureEvidence"]) || Array.isArray(f["evidenceIds"]) && f["evidenceIds"].length > 0;
+      if (f["status"] === "closed" && (!hasClosureEvidence || !isText(f["verifiedBy"]) || !validReviewDate(f["verifiedOn"]) ||
         String(f["verifiedBy"]).trim().toLowerCase() === String(f["owner"]).trim().toLowerCase())) return "Closure needs evidence, a verification date and a reviewer distinct from the action owner.";
     }
     const d = value["dpia"];
@@ -235,6 +240,7 @@ export function assessmentReport(run: AssessmentRun, today: string, previous?: A
     if (row.answer) for (const [k,v] of Object.entries(row.answer)) if (k !== "questionId" && k !== "status") lines.push(k + ": " + (typeof v === "object" ? JSON.stringify(v, null, 2) : v || "Not recorded"));
   }
   lines.push("", "PROCESSING INVENTORY SNAPSHOT", JSON.stringify(run.inventoryScope ?? "Not recorded", null, 2),
+    "", "APPROVED EVIDENCE REPOSITORIES", ...(run.evidenceRepositories ?? []).map(r => `${r.baseUrl} | ${r.approvedBy} | ${r.approvedOn}`),
     "", "VERSIONED EVIDENCE REGISTER", ...((run.evidenceItems ?? []).map(e => JSON.stringify(e, null, 2))));
   lines.push("", readinessReport(run, today, inventory, workspace));
   lines.push("", "REQUIREMENT TRACEABILITY");
@@ -263,9 +269,10 @@ export function assessmentCsv(run: AssessmentRun, today: string, inventory?: Pro
   for (const {question, answer, status} of assessmentSummary(run, today, inventory, workspace).rows) rows.push([
     "Question", question.id, question.area, question.question, answerLabels[status], answer?.notes ?? "", answer?.evidence ?? "",
     answer?.evidenceVersion ?? "", answer?.reviewer ?? "", answer?.evidenceDue ?? "", "", ""]);
-  for (const f of run.findings) rows.push(["Finding", f.id, f.severity, f.title, f.status, f.action, f.closureEvidence, "", f.owner, f.due, f.verifiedBy, f.verifiedOn]);
+  for (const f of run.findings) rows.push(["Finding", f.id, f.severity, f.title, f.status, f.action, [f.closureEvidence, ...(f.evidenceIds ?? [])].filter(Boolean).join("; "), "", f.owner, f.due, f.verifiedBy, f.verifiedOn]);
   for (const a of run.answers) for (const c of a.checks ?? []) rows.push(["Control", c.id, a.questionId, a.purposeIds?.join("; ") ?? "", c.result, c.observation, c.evidenceIds.join("; "), "", c.testedBy, c.testedOn, "", ""]);
   for (const e of run.evidenceItems ?? []) rows.push(["Evidence", e.id, e.supersedes, e.title, "", e.reference, e.sha256, e.version, e.owner, e.reviewDue, "", e.recordedOn]);
+  for (const e of run.evidenceItems ?? []) if (e.repositoryUrl) rows.push(["Repository link", e.id, "", e.title, "", e.reference, e.repositoryUrl, e.version, e.owner, e.reviewDue, "", e.recordedOn]);
   for (const p of run.inventoryScope?.purposes ?? []) rows.push(["Purpose", p.id, p.serviceName, p.purpose, p.ground, p.groundReference, JSON.stringify({ systems: p.systems, processors: p.processors, destinations: p.destinations, categories: p.categories, retention: p.retention }), "", p.ownerRole, "", "", ""]);
   for (const r of run.records ?? []) rows.push(["Review record", r.id, r.kind, r.reference, r.status, JSON.stringify(r.values), r.evidenceIds.join("; "), "", r.reviewer, r.reviewDue, r.reviewer, r.reviewedOn]);
   for (const q of assessmentQuestions) for (const c of controlsForQuestion(q.id, run.catalogVersion)) rows.push(["Requirement", c.id, q.id, c.title, "", c.procedure, c.expectedEvidence, run.catalogVersion, c.citation ?? q.source, c.effectiveFrom ?? "", c.condition ?? "", ""]);

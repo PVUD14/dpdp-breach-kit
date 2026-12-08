@@ -162,6 +162,7 @@ export function teamView(host: HTMLElement, c: ReadinessContext, questionId: str
   else {
     host.append(node("h4", "Discussion notes"));
     const comments = node("form"), author = input(comments, "Your name or role (self-reported)", "", "comment-author", false, true), text = input(comments, "Comment", "", "comment-text", true, true);
+    text.dataset["discussionComment"] = "true";
     submit(comments, "Add discussion note", () => c.commit({ ...c.run, team: { ...team, comments: [...team.comments, { id: crypto.randomUUID(), questionId: q.id, author: author.value.trim(), text: text.value.trim(), at: new Date().toISOString() }] } }, "Discussion note saved in this workspace."));
     host.append(comments);
   }

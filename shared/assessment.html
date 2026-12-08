@@ -6,6 +6,12 @@
 <div class="assessment-toolbar"><label>Workspace <select id="shared-records"></select></label><button id="shared-refresh">Refresh first page</button><button id="shared-next" disabled>Next workspaces</button><button id="shared-open">Open selected workspace</button><button id="shared-create" disabled>Create company workspace</button></div>
 <p id="shared-save-status" role="status">Connecting…</p><p id="shared-status" role="status"></p>
 <div class="assessment-toolbar"><button id="shared-retry" disabled>Retry saving</button><button id="shared-reload" disabled>Reload saved workspace</button><button id="shared-export" disabled>Download current workspace</button><label>Import workspace <input id="shared-import" type="file" accept=".json,application/json" disabled></label></div>
+<section id="shared-conflict" hidden aria-labelledby="conflict-heading">
+<h2 id="conflict-heading">Compare concurrent changes</h2>
+<button id="shared-compare">Compare with saved revision</button>
+<p id="comparison-summary" role="status"></p><div id="comparison-entries"></div>
+<button id="shared-merge" disabled>Save combined changes</button>
+</section>
 <div id="shared-encryption"></div>
 <nav aria-label="Company workspace sections"><button id="shared-assessment-tab">Assessment</button><button id="shared-inventory-tab">Processing inventory</button></nav>
 <section id="shared-content"></section>

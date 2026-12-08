@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { controlsForQuestion } from "../src/privacy/assessmentCatalog";
-import { inventoryScopeChanged, invalidateAssessmentReviews } from "../src/privacy/assessmentDetail";
+import { approvedVersionUrl, findingEvidenceIssue, inventoryScopeChanged, invalidateAssessmentReviews } from "../src/privacy/assessmentDetail";
 import { assessmentBlockers, assessmentCalendar, assessmentCsv, assessmentReport, assessmentSummary, changeAssessmentProfile,
   emptyAnswer, newAssessment, reassess, validateAssessments, type AssessmentAnswer, type AssessmentFinding, type AssessmentRun } from "../src/privacy/assessment";
 import { emptyPrivacyWorkspace, parsePrivacyWorkspace, validatePrivacyWorkspace } from "../src/privacy/model";
@@ -80,6 +80,47 @@ describe("organisation assessment", () => {
     expect(validateAssessments([run])).toBeNull();
     run.answers[0]!.status = "gap";
     expect(assessmentBlockers(run, today)).toContain("Resolve every unanswered question, gap and outstanding evidence review.");
+  });
+
+  it("restricts repository permalinks to an explicitly approved HTTPS project path on import", () => {
+    const run = withDetails(newAssessment("a", today));
+    const baseUrl = "https://records.example.test/pilot/", repo = { baseUrl, approvedBy: "Records owner", approvedOn: today };
+    const item = run.evidenceItems![0]!;
+    item.repositoryUrl = baseUrl + "versions/1/case%20review";
+    expect(validateAssessments([run])).toMatch(/approved HTTPS repository/);
+    run.evidenceRepositories = [repo];
+    const workspace = { ...emptyPrivacyWorkspace(), assessments: [run] };
+    expect(parsePrivacyWorkspace(JSON.stringify(workspace))).toEqual(workspace);
+    for (const url of [baseUrl, baseUrl + "../external/1", baseUrl + "%2E%2E/external/1", baseUrl + "dir%2fother",
+      baseUrl + "%252fother", baseUrl + "1?download=private", baseUrl + "1#secret", "https://records.example.test/pilot-other/v1",
+      "https://records.example.test.example.org/pilot/v1", "https://person@records.example.test/pilot/v1", "javascript:void(0)"]) {
+      expect(approvedVersionUrl(url, [repo]), url).toBe(false);
+    }
+    for (const repos of [[repo, repo], [{ ...repo, approvedBy: "" }], [{ ...repo, approvedOn: "2026-02-30" }],
+      [{ ...repo, baseUrl: "http://records.example.test/pilot/" }], [{ ...repo, baseUrl: baseUrl.slice(0, -1) }], [null]]) {
+      expect(validateAssessments([{ ...run, evidenceRepositories: repos }])).toMatch(/repository/);
+    }
+  });
+
+  it("links a finding to exact evidence versions, preserves the audit trail and blocks signing stale closure proof", () => {
+    const run = withDetails(newAssessment("a", today));
+    run.findings = [{ ...finding, evidenceIds: ["pack"], status: "closed", verifiedBy: "Reviewer", verifiedOn: today }];
+    expect(validateAssessments([run])).toBeNull();
+    const f = run.findings[0]!;
+    for (const ids of [["other-run"], ["pack", "pack"], ["pack", null], [], {}]) {
+      expect(validateAssessments([{ ...run, findings: [{ ...f, evidenceIds: ids }] }])).toBeTruthy();
+    }
+    expect(validateAssessments([{ ...run, findings: [{ ...f, verifiedOn: "2026-12-04" }] }])).toMatch(/closure verification/);
+    expect(validateAssessments([{ ...run, findings: [{ ...f, verifiedOn: evidenceItem.reviewDue }] }])).toMatch(/closure verification/);
+    expect(assessmentCsv(run, today).split("\r\n").find(row => row.startsWith('"Finding"'))).toContain('"pack"');
+    expect(assessmentReport(run, today)).toContain("evidenceIds: pack");
+    expect(findingEvidenceIssue(run, f.evidenceIds, today, today)).toBeNull();
+    run.evidenceItems!.push({ ...evidenceItem, id: "pack2", version: "2", recordedOn: "2026-12-07", supersedes: "pack" });
+    expect(validateAssessments([run])).toBeNull();
+    expect(assessmentBlockers(run, today).join(" ")).not.toContain("finding's linked evidence");
+    expect(assessmentBlockers(run, "2026-12-07").join(" ")).toContain("finding's linked evidence");
+    expect(findingEvidenceIssue(run, ["pack2"], "2026-12-07", "2026-12-07")).toBeNull();
+    expect(findingEvidenceIssue(run, ["pack2"], "2026-12-07", evidenceItem.reviewDue)).toBeTruthy();
   });
 
   it("enforces DPIA approval narrative and resolved risk evidence", () => {
